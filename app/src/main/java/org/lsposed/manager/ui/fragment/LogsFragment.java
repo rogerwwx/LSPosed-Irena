@@ -196,7 +196,7 @@ public class LogsFragment extends BaseFragment implements MenuProvider {
         static final long GLIDE_MIN_MS = 220;
         static final long GLIDE_MAX_MS = 480;
         /** A card copies its entry once the user holds it this long. */
-        static final long COPY_HOLD_MS = 3000;
+        static final long COPY_HOLD_MS = 2000;
 
         protected boolean verbose;
         protected SwiperefreshRecyclerviewBinding binding;
