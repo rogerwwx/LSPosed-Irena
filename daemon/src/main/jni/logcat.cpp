@@ -229,7 +229,7 @@ void Logcat::ProcessBuffer(struct log_msg *buf) {
                      entry.pid == my_pid_ || tag == "Magisk"sv || tag == "Dobby"sv ||
                      tag.starts_with("zygisk"sv) ||
                      tag == "LSPlant"sv || tag.starts_with("LSPosed"sv) ||
-                     tag.starts_with("Vector"sv))) [[unlikely]] {
+                     tag.starts_with("Vector"sv) || tag.starts_with("Irena"sv))) [[unlikely]] {
         verbose_print_count_ += PrintLogLine(entry, verbose_file_.get());
     }
     if (entry.pid == my_pid_ && tag == "LSPosedLogcat"sv) [[unlikely]] {
