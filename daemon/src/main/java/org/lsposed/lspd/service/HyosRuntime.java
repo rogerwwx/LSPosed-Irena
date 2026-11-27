@@ -11,6 +11,7 @@ import android.net.LocalSocketAddress;
 import android.os.Build;
 import android.os.SELinux;
 import android.os.SystemProperties;
+import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
 
@@ -19,6 +20,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
@@ -31,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -212,58 +215,113 @@ public class HyosRuntime {
         }
     }
 
-    /**
-     * Stages a module's native libraries for the HyperOS Runtime's reader.
-     *
-     * Re-extracts only when the APK behind the copy changed. Getting this wrong in the lenient
-     * direction would leave a HyperOS process running a module's superseded native code.
-     *
-     * @return the directory the libraries were staged into, or null when the module ships nothing
-     * for any of this device's ABIs or the copy failed — the module still loads elsewhere and only
-     * its native part is missing, exactly as it does today.
-     */
+    /** 暂存 Runtime ABI 的入口和同目录依赖；失败或没有兼容入口时返回 null。 */
     private static String stageHyosNativeLibraries(Path miscPath, String packageName,
                                                    String apkPath, Set<String> libraryNames) {
-        if (apkPath == null) return null;
+        if (apkPath == null || !isSafeHyosName(packageName)
+                || libraryNames == null || libraryNames.isEmpty()
+                || libraryNames.stream().anyMatch(name -> !isSafeHyosName(name)
+                || !name.endsWith(".so"))) return null;
+        Path libRoot = miscPath.resolve(HYOS_LIBRARY_DIR);
+        Path dir = libRoot.resolve(packageName);
+        Path marker = dir.resolve(".source");
+        if (Files.isSymbolicLink(libRoot) || Files.isSymbolicLink(dir)) return null;
         try {
-            Path dir = miscPath.resolve(HYOS_LIBRARY_DIR).resolve(packageName);
-            Files.createDirectories(dir);
-
             File apk = toGlobalNamespace(apkPath);
-            String sourceMarker = apkPath + "@" + apk.lastModified();
-            Path marker = dir.resolve(".source");
-            if (Files.exists(marker)
-                    && sourceMarker.equals(Files.readString(marker, StandardCharsets.UTF_8).trim())) {
-                return dir.toString();
-            }
-
             try (ZipFile apkFile = new ZipFile(apk)) {
-                boolean copied = false;
-                // The reader process is a child of the spawner and has the device's primary ABI;
-                // the first ABI of this device that carries the library wins.
-                for (String abi : Build.SUPPORTED_ABIS) {
-                    for (String name : libraryNames) {
-                        ZipEntry entry = apkFile.getEntry("lib/" + abi + "/" + name);
-                        if (entry == null) continue;
-                        Path target = dir.resolve(name);
-                        try (var in = apkFile.getInputStream(entry)) {
-                            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-                        }
-                        chmod(target.toString(), 0644);
-                        copied = true;
-                    }
-                    if (copied) break;
+                // 当前 zn_modules 只向 arm64 spawner 注入，不能回退到设备支持的32位 ABI。
+                if (Build.SUPPORTED_ABIS.length == 0
+                        || !"arm64-v8a".equals(Build.SUPPORTED_ABIS[0])) {
+                    throw new IOException("Unsupported HyperOS Runtime ABI");
                 }
-                if (!copied) return null;
-            }
+                String abi = Build.SUPPORTED_ABIS[0];
+                String prefix = "lib/" + abi + "/";
+                boolean hasEntry = libraryNames.stream().anyMatch(name -> {
+                    ZipEntry entry = apkFile.getEntry(prefix + name);
+                    return entry != null && !entry.isDirectory();
+                });
+                if (!hasEntry) throw new IOException("No native entry for " + abi);
 
-            Files.writeString(marker, sourceMarker, StandardCharsets.UTF_8);
-            chmod(dir.toString(), 0711);
-            chmod(miscPath.resolve(HYOS_LIBRARY_DIR).toString(), 0711);
+                Map<String, ZipEntry> libraries = new HashMap<>();
+                var entries = apkFile.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    if (!entry.getName().startsWith(prefix) || entry.isDirectory()
+                            || !entry.getName().endsWith(".so")) continue;
+                    String name = entry.getName().substring(prefix.length());
+                    if (!isSafeHyosName(name)) {
+                        throw new IOException("Unsafe native library path: " + entry.getName());
+                    }
+                    if (libraries.put(name, entry) != null) {
+                        throw new IOException("Duplicate native library: " + name);
+                    }
+                }
+
+                // 版本升级使只复制入口的旧缓存失效；ABI 和入口集合也属于缓存条件。
+                String sourceMarker = "lspd-hyos-libs 2\n" + apkPath + "@" + apk.lastModified()
+                        + "@" + apk.length() + "\n" + abi + "\n"
+                        + String.join(",", new TreeSet<>(libraryNames)) + "\n";
+                boolean cached = Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
+                        && sourceMarker.equals(Files.readString(marker, StandardCharsets.UTF_8))
+                        && libraries.keySet().stream().allMatch(name ->
+                        Files.isRegularFile(dir.resolve(name), LinkOption.NOFOLLOW_LINKS));
+                if (cached) {
+                    try (var files = Files.list(dir)) {
+                        cached = files.count() == libraries.size() + 1L;
+                    }
+                }
+                if (!cached) {
+                    Files.deleteIfExists(marker);
+                    deleteFolder(dir);
+                    Files.createDirectories(dir);
+                    // 同 ABI 的平级 .so 一起复制，供入口通过 $ORIGIN 解析依赖。
+                    for (var library : libraries.entrySet()) {
+                        try (var in = apkFile.getInputStream(library.getValue())) {
+                            Files.copy(in, dir.resolve(library.getKey()));
+                        }
+                    }
+                }
+                setHyosFileAccess(libRoot, 0711);
+                setHyosFileAccess(dir, 0711);
+                for (String name : libraries.keySet()) {
+                    setHyosFileAccess(dir.resolve(name), 0644);
+                }
+                if (cached) {
+                    setHyosFileAccess(marker, 0600);
+                } else {
+                    // 复制、权限及标签全部成功后才发布完成标记。
+                    Path temporaryMarker = dir.resolve(".source.tmp");
+                    Files.writeString(temporaryMarker, sourceMarker, StandardCharsets.UTF_8,
+                            StandardOpenOption.CREATE_NEW);
+                    setHyosFileAccess(temporaryMarker, 0600);
+                    Files.move(temporaryMarker, marker, StandardCopyOption.ATOMIC_MOVE);
+                }
+            }
             return dir.toString();
         } catch (IOException e) {
+            try {
+                Files.deleteIfExists(marker);
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
             Log.w(TAG, "Failed to stage native libraries of " + packageName, e);
             return null;
+        }
+    }
+
+    private static boolean isSafeHyosName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_][A-Za-z0-9_.+-]*");
+    }
+
+    /** 暂存不能把权限或标签失败当成成功，否则缓存会永久复用不可加载的文件。 */
+    private static void setHyosFileAccess(Path path, int mode) throws IOException {
+        try {
+            Os.chmod(path.toString(), mode);
+        } catch (ErrnoException e) {
+            throw new IOException("Failed to chmod " + path, e);
+        }
+        if (!SELinux.setFileContext(path.toString(), "u:object_r:lsposed_file:s0")) {
+            throw new IOException("Failed to label " + path);
         }
     }
 
@@ -271,7 +329,7 @@ public class HyosRuntime {
     private static void pruneHyosNativeLibraries(Path miscPath, Set<String> keep) {
         try {
             Path libRoot = miscPath.resolve(HYOS_LIBRARY_DIR);
-            if (!Files.isDirectory(libRoot)) return;
+            if (!Files.isDirectory(libRoot, LinkOption.NOFOLLOW_LINKS)) return;
             try (var stream = Files.list(libRoot)) {
                 stream.filter(p -> !keep.contains(p.getFileName().toString()))
                         .forEach(HyosRuntime::deleteFolderIfExists);
@@ -283,15 +341,29 @@ public class HyosRuntime {
 
     private static void deleteFolderIfExists(Path path) {
         try {
-            if (Files.isDirectory(path)) {
-                try (var stream = Files.list(path)) {
-                    stream.forEach(HyosRuntime::deleteFolderIfExists);
-                }
-            }
-            Files.deleteIfExists(path);
+            deleteFolder(path);
         } catch (IOException e) {
             Log.w(TAG, "Failed to delete " + path, e);
         }
+    }
+
+    /** 删除失败必须传给暂存调用方；遍历不跟随符号链接，避免清理越出暂存目录。 */
+    private static void deleteFolder(Path path) throws IOException {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return;
+        Files.walkFileTree(path, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
+                if (error != null) throw error;
+                Files.delete(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     /**
