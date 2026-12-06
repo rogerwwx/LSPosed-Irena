@@ -82,6 +82,21 @@ public final class ArtDBackendTest {
         }
         check(concurrent.tryUseInjection(() -> true) && !concurrent.isLegacy(),
                 "与挂载并发的回执也必须触发恢复");
+
+        // 确认收到回执后的状态收敛：等待态/回退态转为已就绪，已观察到的拦截态保持不变。
+        check(ArtDBackend.stateAfterAck(5, 7, 6) == 7, "等待态收到回执后应转为已就绪");
+        check(ArtDBackend.stateAfterAck(0, 7, 6) == 7, "从挂载回退恢复后应转为已就绪");
+        check(ArtDBackend.stateAfterAck(6, 7, 6) == 6, "已观察拦截态不应被降回就绪态");
+
+        // 确认 Android 14+ artd 启用判定：15+ 始终启用，14 仅在开启 ART Service 时启用。
+        check(!ArtDBackend.shouldUseArtD(33, "true"), "Android 13 不应启用 artd 注入");
+        check(!ArtDBackend.shouldUseArtD(34, ""), "Android 14 未开启 ART Service 时不应启用");
+        check(!ArtDBackend.shouldUseArtD(34, "false"), "Android 14 显式关闭 ART Service 时不应启用");
+        check(!ArtDBackend.shouldUseArtD(34, null), "Android 14 属性为 null 时不应启用");
+        check(ArtDBackend.shouldUseArtD(34, "true"), "Android 14 开启 ART Service (true) 应启用");
+        check(ArtDBackend.shouldUseArtD(34, "1"), "Android 14 开启 ART Service (1) 应启用");
+        check(ArtDBackend.shouldUseArtD(35, ""), "Android 15 应默认启用 artd 注入");
+        check(ArtDBackend.shouldUseArtD(37, "false"), "Android 17 应默认启用 artd 注入");
         System.out.println("ArtDBackend: " + checks + " checks passed");
     }
 }

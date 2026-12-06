@@ -40,6 +40,10 @@
 
 #define ID_VEC(is64, is_debug) (((is64) << 1) | (is_debug))
 
+#ifndef AT_EMPTY_PATH
+#define AT_EMPTY_PATH 0x1000
+#endif
+
 #include "a17.h"
 
 const char kSockName[] = "5291374ceda0aef7c5d86cd2a4f6a3ac\0";
@@ -103,10 +107,8 @@ static void write_int(int fd, int val) {
 }
 
 int main(int argc, char **argv) {
-    char sdk[PROP_VALUE_MAX] = {};
-    __system_property_get("ro.build.version.sdk", sdk);
-    bool a17 = atoi(sdk) >= 37;
-    if (a17 && a17_injected(argc, argv)) {
+    bool artd = a17_use_artd();
+    if (artd && a17_injected(argc, argv)) {
         int result = a17_main(argc, argv, kSockName);
         if (result != -2) return result;
         // Convert injected argv to legacy argv while preserving the original debug basename.
@@ -114,7 +116,7 @@ int main(int argc, char **argv) {
     }
     LOGD("dex2oat wrapper ppid=%d", getppid());
     int stock_fd, preload_fd;
-    if (a17) {
+    if (artd) {
         stock_fd = a17_resource(kSockName, 0x10 + ID_VEC(LP_SELECT(0, 1), strstr(argv[0], "dex2oatd") != NULL));
         preload_fd = a17_preload(kSockName);
         if (stock_fd < 0 || preload_fd < 0) {
@@ -157,6 +159,7 @@ int main(int argc, char **argv) {
         close(sock_fd);
     }
 
+    preload_fd = a17_preload_to_memfd(preload_fd);
     LOGD("sock path: %s, stock_fd: %d, preload_fd: %d", kSockName, stock_fd, preload_fd);
 
     char preload_env[50];
@@ -164,9 +167,25 @@ int main(int argc, char **argv) {
     putenv(preload_env);
     LOGD("set env %s", preload_env);
 
-    // Prefer executing through the APEX linker: it resolves the compiler's libraries with its own
-    // namespace configuration, while a manually injected LD_LIBRARY_PATH breaks once APEX and
-    // system core libraries (libc++/liblog/libbase) diverge, as first seen on Android 16.
+    char *raw_library_path = getenv("LD_LIBRARY_PATH");
+    char *inherited_library_path = raw_library_path ? strdup(raw_library_path) : NULL;
+    unsetenv("LD_LIBRARY_PATH");
+
+    const char *new_argv[argc + 1];
+    for (int i = 0; i < argc; i++) new_argv[i] = argv[i];
+    new_argv[argc] = NULL;
+
+#ifdef __NR_execveat
+    // Prefer execveat on the pre-mount stock FD: keeps original argv[0] in OAT dex2oat-cmdline
+    // while letting bionic linker resolve APEX namespaces from the stock binary's /proc/self/exe.
+    LOGI("executing stock_fd=%d via execveat", stock_fd);
+    syscall(__NR_execveat, stock_fd, "", (char **) new_argv, environ, AT_EMPTY_PATH);
+    PLOGE("execveat failed, falling back to APEX linker");
+#endif
+
+    // Fall back to executing through the APEX linker: it resolves the compiler's libraries with
+    // its own namespace configuration when execveat is unavailable, while a manually injected
+    // LD_LIBRARY_PATH breaks once APEX and system core libraries diverge (Android 16+).
     const char *linker_path =
             LP_SELECT("/apex/com.android.runtime/bin/linker", "/apex/com.android.runtime/bin/linker64");
     char stock_fd_path[64];
@@ -175,10 +194,7 @@ int main(int argc, char **argv) {
     linker_argv[0] = linker_path;
     linker_argv[1] = stock_fd_path;
     for (int i = 1; i < argc; i++) linker_argv[i + 1] = argv[i];
-    linker_argv[argc + 1] = nullptr;
-
-    char *inherited_library_path = getenv("LD_LIBRARY_PATH");
-    unsetenv("LD_LIBRARY_PATH");
+    linker_argv[argc + 1] = NULL;
 
     LOGI("executing %s via %s", stock_fd_path, linker_path);
     execve(linker_path, (char **) linker_argv, environ);
@@ -193,10 +209,7 @@ int main(int argc, char **argv) {
                 ":/apex/com.android.os.statsd/lib64:/apex/com.android.os.statsd/lib";
         putenv((char *)libenv);
     }
-
-    const char *new_argv[argc + 1];
-    for (int i = 0; i < argc; i++) new_argv[i] = argv[i];
-    new_argv[argc] = nullptr;
+    free(inherited_library_path);
 
     fexecve(stock_fd, (char **) new_argv, environ);
     PLOGE("fexecve failed");

@@ -1,23 +1,40 @@
 #include "artd_exec.h"
 #include "zygisk_next_api.h"
 #include <android/log.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <link.h>
+#include <signal.h>
+#include <spawn.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
 #include <sys/time.h>
-#include <sys/xattr.h>
 #include <sys/un.h>
-#include <signal.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 namespace {
 using namespace lspd::artd;
+using ExecvFn = int (*)(const char *, char *const []);
+using ExecveFn = int (*)(const char *, char *const [], char *const []);
+using PosixSpawnFn = int (*)(pid_t *, const char *, const posix_spawn_file_actions_t *,
+                             const posix_spawnattr_t *, char *const [], char *const []);
+using SpawnActionsInitFn = int (*)(posix_spawn_file_actions_t *);
+using SpawnActionsAddDup2Fn = int (*)(posix_spawn_file_actions_t *, int, int);
+using SpawnActionsDestroyFn = int (*)(posix_spawn_file_actions_t *);
+
+constexpr size_t kMaxHookTargets = 16;
 int wrappers[2] = {-1, -1};
-int (*originalExecv)(const char *, char *const []) = nullptr;
-int (*originalExecve)(const char *, char *const [], char *const []) = nullptr;
+ExecvFn originalExecv = nullptr;
+ExecveFn originalExecve = nullptr;
+PosixSpawnFn originalPosixSpawn = nullptr;
+PosixSpawnFn originalPosixSpawnp = nullptr;
+SpawnActionsInitFn spawnActionsInit = nullptr;
+SpawnActionsAddDup2Fn spawnActionsAddDup2 = nullptr;
+SpawnActionsDestroyFn spawnActionsDestroy = nullptr;
+__thread int spawnDepth = 0;
 bool enabled = false;
 constexpr const char *kReceipt = "/data/adb/lspd/artd_receipt";
 void Log(const char *message) {
@@ -28,29 +45,156 @@ void Log(const char *message) {
 #endif
 }
 
+struct SpawnGuard {
+    SpawnGuard() { ++spawnDepth; }
+    ~SpawnGuard() { --spawnDepth; }
+};
+
 int Execute(const char *path, char *const argv[], char *const env[], bool explicitEnv) {
+    ExecvFn execvFn = __atomic_load_n(&originalExecv, __ATOMIC_ACQUIRE);
+    ExecveFn execveFn = __atomic_load_n(&originalExecve, __ATOMIC_ACQUIRE);
+    if (explicitEnv ? !execveFn : !execvFn) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if (spawnDepth > 0) {
+        return explicitEnv ? execveFn(path, argv, env) : execvFn(path, argv);
+    }
     Rewrite changed{};
     bool rewrite = __atomic_load_n(&enabled, __ATOMIC_ACQUIRE) && Build(path, argv, wrappers, changed);
     int flags = rewrite ? fcntl(changed.fd, F_GETFD) : -1;
     rewrite = rewrite && flags >= 0 && fcntl(changed.fd, F_SETFD, flags & ~FD_CLOEXEC) == 0;
     int result = explicitEnv
-        ? originalExecve(rewrite ? changed.executable : path, rewrite ? changed.args : argv, env)
-        : originalExecv(rewrite ? changed.executable : path, rewrite ? changed.args : argv);
+        ? execveFn(rewrite ? changed.executable : path, rewrite ? changed.args : argv, env)
+        : execvFn(rewrite ? changed.executable : path, rewrite ? changed.args : argv);
     int error = errno;
     if (rewrite) {
         fcntl(changed.fd, F_SETFD, flags);
         // A returning exec has not started the wrapper: retry the original compile attempt.
-        return explicitEnv ? originalExecve(path, argv, env) : originalExecv(path, argv);
+        return explicitEnv ? execveFn(path, argv, env) : execvFn(path, argv);
     }
     errno = error;
     return result;
 }
 int HookExecv(const char *path, char *const argv[]) { return Execute(path, argv, nullptr, false); }
 int HookExecve(const char *path, char *const argv[], char *const env[]) { return Execute(path, argv, env, true); }
-int FindArt(dl_phdr_info *info, size_t, void *result) {
-    if (!Equal(Base(info->dlpi_name), "libart.so") && !Equal(Base(info->dlpi_name), "libartd.so")) return 0;
-    *static_cast<void **>(result) = reinterpret_cast<void *>(info->dlpi_addr);
-    return 1;
+
+int Spawn(PosixSpawnFn original, pid_t *pid, const char *path,
+          const posix_spawn_file_actions_t *actions, const posix_spawnattr_t *attr,
+          char *const argv[], char *const env[]) {
+    if (!original) return ENOSYS;
+    if (spawnDepth > 0 || !__atomic_load_n(&enabled, __ATOMIC_ACQUIRE)) {
+        return original(pid, path, actions, attr, argv, env);
+    }
+    Rewrite probe{};
+    if (!Build(path, argv, wrappers, probe)) {
+        return original(pid, path, actions, attr, argv, env);
+    }
+    int width = probe.fd == wrappers[1] ? 1 : probe.fd == wrappers[0] ? 0 : -1;
+    if (width < 0) {
+        return original(pid, path, actions, attr, argv, env);
+    }
+    // Never toggle FD_CLOEXEC on the shared wrappers[] FD in a multithreaded parent.
+    // Prefer a CLOEXEC placeholder FD duplicated into the child via local file_actions.
+    bool useLocalActions = actions == nullptr && spawnActionsInit && spawnActionsAddDup2 && spawnActionsDestroy;
+    int childFd = fcntl(probe.fd, useLocalActions ? F_DUPFD_CLOEXEC : F_DUPFD, 3);
+    if (childFd < 0) {
+        return original(pid, path, actions, attr, argv, env);
+    }
+    int spawnWrappers[2] = {width == 0 ? childFd : -1, width == 1 ? childFd : -1};
+    Rewrite changed{};
+    if (!Build(path, argv, spawnWrappers, changed)) {
+        close(childFd);
+        return original(pid, path, actions, attr, argv, env);
+    }
+    posix_spawn_file_actions_t localActions{};
+    bool actionsReady = false;
+    const posix_spawn_file_actions_t *effectiveActions = actions;
+    if (useLocalActions) {
+        if (spawnActionsInit(&localActions) != 0) {
+            close(childFd);
+            return original(pid, path, actions, attr, argv, env);
+        }
+        actionsReady = true;
+        if (spawnActionsAddDup2(&localActions, probe.fd, childFd) != 0) {
+            spawnActionsDestroy(&localActions);
+            close(childFd);
+            return original(pid, path, actions, attr, argv, env);
+        }
+        effectiveActions = &localActions;
+    }
+    int result;
+    {
+        SpawnGuard guard;
+        result = original(pid, changed.executable, effectiveActions, attr, changed.args, env);
+    }
+    if (actionsReady) spawnActionsDestroy(&localActions);
+    close(childFd);
+    if (result != 0) {
+        SpawnGuard guard;
+        return original(pid, path, actions, attr, argv, env);
+    }
+    return 0;
+}
+int HookPosixSpawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *actions,
+                   const posix_spawnattr_t *attr, char *const argv[], char *const env[]) {
+    return Spawn(__atomic_load_n(&originalPosixSpawn, __ATOMIC_ACQUIRE), pid, path, actions, attr, argv, env);
+}
+int HookPosixSpawnp(pid_t *pid, const char *path, const posix_spawn_file_actions_t *actions,
+                    const posix_spawnattr_t *attr, char *const argv[], char *const env[]) {
+    return Spawn(__atomic_load_n(&originalPosixSpawnp, __ATOMIC_ACQUIRE), pid, path, actions, attr, argv, env);
+}
+
+bool IsHookTarget(const char *name) {
+    if (!name || !name[0]) return true;
+    const char *base = Base(name);
+    return Equal(base, "artd") || Equal(base, "libart.so") || Equal(base, "libartd.so") ||
+           Equal(base, "libarttools.so") || Equal(base, "libartbase.so") || Equal(base, "libartbased.so");
+}
+struct HookTargets {
+    void *bases[kMaxHookTargets];
+    size_t count;
+};
+int CollectArtTargets(dl_phdr_info *info, size_t, void *result) {
+    if (!info || !info->dlpi_addr || !IsHookTarget(info->dlpi_name)) return 0;
+    auto *targets = static_cast<HookTargets *>(result);
+    void *base = reinterpret_cast<void *>(info->dlpi_addr);
+    for (size_t i = 0; i < targets->count; ++i) {
+        if (targets->bases[i] == base) return 0;
+    }
+    if (targets->count < kMaxHookTargets) targets->bases[targets->count++] = base;
+    return 0;
+}
+void ResolveSpawnHelpers() {
+    spawnActionsInit = reinterpret_cast<SpawnActionsInitFn>(dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_init"));
+    spawnActionsAddDup2 = reinterpret_cast<SpawnActionsAddDup2Fn>(dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_adddup2"));
+    spawnActionsDestroy = reinterpret_cast<SpawnActionsDestroyFn>(dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_destroy"));
+}
+template <typename Fn>
+bool HookSymbol(const ZygiskNextAPI *api, void *base, const char *symbol, Fn replacement, Fn &original) {
+    void *previous = nullptr;
+    if (api->pltHook(base, symbol, reinterpret_cast<void *>(replacement), &previous) != ZN_SUCCESS) {
+        return false;
+    }
+    if (!previous || previous == reinterpret_cast<void *>(replacement)) {
+        return false;
+    }
+    Fn prevFn = reinterpret_cast<Fn>(previous);
+    Fn expected = nullptr;
+    __atomic_compare_exchange_n(&original, &expected, prevFn, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+    return true;
+}
+size_t InstallPltHooks(const ZygiskNextAPI *api, void *const *bases, size_t count) {
+    if (!api || !api->pltHook || !bases || !count) return 0;
+    size_t hooked = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!bases[i]) continue;
+        if (HookSymbol(api, bases[i], "execv", HookExecv, originalExecv)) ++hooked;
+        if (HookSymbol(api, bases[i], "execve", HookExecve, originalExecve)) ++hooked;
+        if (HookSymbol(api, bases[i], "posix_spawn", HookPosixSpawn, originalPosixSpawn)) ++hooked;
+        if (HookSymbol(api, bases[i], "posix_spawnp", HookPosixSpawnp, originalPosixSpawnp)) ++hooked;
+    }
+    return hooked;
 }
 void BoundSocket(int fd) {
     timeval timeout{1, 0};
@@ -90,33 +234,37 @@ bool ReceiveWrappers(int fd) {
     if (mask & 2) wrappers[0] = received[next];
     return true;
 }
+bool UseArtDFor(unsigned sdk, const char *useArtService) {
+    return sdk >= 35 || (sdk == 34 && (Equal(useArtService, "true") || Equal(useArtService, "1")));
+}
 void Loaded(void *handle, const ZygiskNextAPI *api) {
-    Log("A17 ZN module loaded; checking artd injection");
+    Log("artd ZN module loaded; checking artd injection");
     char sdk[PROP_VALUE_MAX]{};
     __system_property_get("ro.build.version.sdk", sdk);
     unsigned version = 0;
     for (const char *p = sdk; *p >= '0' && *p <= '9'; ++p) version = version * 10 + (*p - '0');
-    if (version < 37 || !api || !api->pltHook || !api->connectCompanion) {
-        Log("A17 injection disabled: SDK or ZN API unavailable"); return;
+    char useArtService[PROP_VALUE_MAX]{};
+    __system_property_get("dalvik.vm.useartservice", useArtService);
+    if (!UseArtDFor(version, useArtService) || !api || !api->pltHook || !api->connectCompanion) {
+        Log("artd injection disabled: SDK or ZN API unavailable"); return;
     }
     char exe[256]{};
     ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     if (n <= 0 || !Equal(Base(exe), "artd")) { Log("A17 injection skipped: executable is not artd"); return; }
-    void *base = nullptr;
-    dl_iterate_phdr(FindArt, &base);
-    if (!base) { Log("A17 injection failed: libart/libartd not loaded"); return; }
+    HookTargets targets{};
+    dl_iterate_phdr(CollectArtTargets, &targets);
+    if (targets.count == 0) { Log("A17 injection failed: no artd/libart hook target loaded"); return; }
     int fd = api->connectCompanion(handle);
     if (fd < 0) { Log("A17 injection failed: cannot connect companion"); return; }
     BoundSocket(fd);
     bool ready = ReceiveWrappers(fd);
     close(fd);
     if (!ready) { Log("A17 injection failed: no valid wrapper FD (check labels/ABI)"); return; }
+    ResolveSpawnHelpers();
     // Only the PLT entries: artd has no execmem, so an inline hook of the libc symbol
     // cannot even mprotect the page it patches, and the failed patch takes artd down with
-    // it. A symbol that is not in libart's PLT is not a symbol artd executes anyway.
-    bool v = api->pltHook(base, "execv", reinterpret_cast<void *>(HookExecv), reinterpret_cast<void **>(&originalExecv)) == ZN_SUCCESS;
-    bool ve = api->pltHook(base, "execve", reinterpret_cast<void *>(HookExecve), reinterpret_cast<void **>(&originalExecve)) == ZN_SUCCESS;
-    if (v && ve && originalExecv && originalExecve) {
+    // it. Hook whichever exec/posix_spawn entries exist across artd and libart* ELFs.
+    if (InstallPltHooks(api, targets.bases, targets.count) > 0) {
         __atomic_store_n(&enabled, true, __ATOMIC_RELEASE);
         Log("A17 artd exec hooks ready");
         int status = api->connectCompanion(handle);
@@ -127,7 +275,7 @@ void Loaded(void *handle, const ZygiskNextAPI *api) {
                 Log("A17 injection ready but companion status acknowledgement failed");
             close(status);
         } else Log("A17 injection ready but status connection failed");
-    } else Log("A17 injection failed: execv/execve PLT hook installation failed");
+    } else Log("A17 injection failed: exec/posix_spawn PLT hook installation failed");
 }
 bool ArtDAlive(int pid) {
     if (pid <= 0 || kill(pid, 0)) return false;

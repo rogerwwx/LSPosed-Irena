@@ -147,7 +147,7 @@ else
   extract "$ZIPFILE" 'system.prop' "$MODPATH"
 fi
 
-if [ "$API" -ge 37 ]; then
+if [ "$API" -ge 34 ]; then
   case "$ARCH" in
     arm64) ART_ABI=arm64-v8a ;;
     arm) ART_ABI=armeabi-v7a ;;
@@ -163,10 +163,10 @@ fi
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm_recursive "$MODPATH/bin" 0 2000 0755 0755 u:object_r:lsposed_file:s0
-if [ "$API" -ge 37 ]; then
+if [ "$API" -ge 34 ]; then
   for WRAPPER in "$MODPATH/bin/dex2oat32" "$MODPATH/bin/dex2oat64"; do
     if [ -f "$WRAPPER" ]; then
-      chcon u:object_r:dex2oat_exec:s0 "$WRAPPER" || abort '! Cannot label A17 dex2oat wrapper'
+      chcon u:object_r:dex2oat_exec:s0 "$WRAPPER" || abort '! Cannot label artd dex2oat wrapper'
     fi
   done
 fi

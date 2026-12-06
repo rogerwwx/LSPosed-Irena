@@ -164,6 +164,7 @@ public class HomeFragment extends BaseFragment {
             boolean systemServerAbnormal = !ConfigManager.systemServerRequested();
             int dex2oatCompatibility = ConfigManager.getDex2OatWrapperCompatibility();
             boolean dex2oatAbnormal = dex2oatCompatibility != ILSPManagerService.DEX2OAT_OK
+                    && dex2oatCompatibility != ILSPManagerService.DEX2OAT_ZN_READY
                     && dex2oatCompatibility != ILSPManagerService.DEX2OAT_ZN_ACTIVE
                     && !ConfigManager.dex2oatFlagsLoaded();
             return new HomeState(true, false, versionName, versionCode, apiVersion,
@@ -303,7 +304,7 @@ public class HomeFragment extends BaseFragment {
                 binding.dex2oatWrapper.setText(String.format(LocaleDelegate.getDefaultLocale(), "%s (%s)", getString(R.string.unsupported), getString(R.string.android_version_unsatisfied)));
             } else switch (state.dex2oatCompatibility) {
                 case ILSPManagerService.DEX2OAT_OK ->
-                        binding.dex2oatWrapper.setText(R.string.supported);
+                        binding.dex2oatWrapper.setText(String.format(LocaleDelegate.getDefaultLocale(), "%s (%s)", getString(R.string.supported), getString(R.string.dex2oat_mounted)));
                 case ILSPManagerService.DEX2OAT_CRASHED ->
                         binding.dex2oatWrapper.setText(String.format(LocaleDelegate.getDefaultLocale(), "%s (%s)", getString(R.string.unsupported), getString(R.string.crashed)));
                 case ILSPManagerService.DEX2OAT_MOUNT_FAILED ->
@@ -314,8 +315,10 @@ public class HomeFragment extends BaseFragment {
                         binding.dex2oatWrapper.setText(String.format(LocaleDelegate.getDefaultLocale(), "%s (%s)", getString(R.string.unsupported), getString(R.string.sepolicy_incorrect)));
                 case ILSPManagerService.DEX2OAT_ZN_WAITING ->
                         binding.dex2oatWrapper.setText(R.string.dex2oat_zn_waiting);
+                case ILSPManagerService.DEX2OAT_ZN_READY ->
+                        binding.dex2oatWrapper.setText(String.format(LocaleDelegate.getDefaultLocale(), "%s (%s)", getString(R.string.supported), getString(R.string.dex2oat_zn_ready)));
                 case ILSPManagerService.DEX2OAT_ZN_ACTIVE ->
-                        binding.dex2oatWrapper.setText(R.string.dex2oat_zn_active);
+                        binding.dex2oatWrapper.setText(String.format(LocaleDelegate.getDefaultLocale(), "%s (%s)", getString(R.string.supported), getString(R.string.dex2oat_zn_active)));
             }
         } else {
             if (state.magiskInstalled) {

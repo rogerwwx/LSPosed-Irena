@@ -15,6 +15,7 @@
 #define LOGI(...) ((void)0)
 #define LOGW(...) ((void)0)
 #define PLOGE(...) ((void)0)
+int __system_property_get(const char *name, char *value) { (void)name; *value = 0; return 0; }
 #include "../main/cpp/a17.h"
 
 static int fd_count(void) {
@@ -81,5 +82,30 @@ int main(void) {
     assert(!a17_injected(2, mounted));
     assert(!a17_injected(1, injected));
     assert(a17_preload("irena-no-such-server") == -1);
-    puts("A17 SCM_RIGHTS, ABI, malformed reply, timeout and FD leak tests passed");
+    assert(!a17_use_artd_for(33, "true"));
+    assert(!a17_use_artd_for(34, ""));
+    assert(!a17_use_artd_for(34, "false"));
+    assert(a17_use_artd_for(34, "true"));
+    assert(a17_use_artd_for(34, "1"));
+    assert(a17_use_artd_for(35, ""));
+    assert(a17_use_artd_for(37, "false"));
+    assert(a17_preload_to_memfd(-1) == -1);
+    {
+        int before = fd_count();
+        char temp[] = "/tmp/irena-memfd-XXXXXX";
+        int src = mkstemp(temp);
+        assert(src >= 0);
+        unlink(temp);
+        const unsigned char payload[] = {0x7f, 'E', 'L', 'F', 2, 1, 2, 3};
+        assert(write(src, payload, sizeof(payload)) == (ssize_t)sizeof(payload));
+        int mapped = a17_preload_to_memfd(src);
+        assert(mapped >= 0);
+        assert(!(fcntl(mapped, F_GETFD) & FD_CLOEXEC));
+        unsigned char verify[sizeof(payload)] = {};
+        assert(pread(mapped, verify, sizeof(verify), 0) == (ssize_t)sizeof(verify));
+        assert(!memcmp(verify, payload, sizeof(payload)));
+        close(mapped);
+        assert(fd_count() == before);
+    }
+    puts("A17 SCM_RIGHTS, ABI, memfd, malformed reply, timeout and FD leak tests passed");
 }

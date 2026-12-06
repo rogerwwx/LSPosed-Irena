@@ -1,9 +1,66 @@
 #pragma once
 
 #include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/sendfile.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/system_properties.h>
+
+static bool a17_use_artd_for(int sdk, const char *use_art_service) {
+    return sdk >= 35 || (sdk == 34 && use_art_service &&
+                         (!strcmp(use_art_service, "true") || !strcmp(use_art_service, "1")));
+}
+
+static bool a17_use_artd(void) {
+    char sdk[PROP_VALUE_MAX] = {};
+    __system_property_get("ro.build.version.sdk", sdk);
+    char use_art_service[PROP_VALUE_MAX] = {};
+    __system_property_get("dalvik.vm.useartservice", use_art_service);
+    return a17_use_artd_for(atoi(sdk), use_art_service);
+}
+
+// Copy preload library into an anonymous memfd to hide the module path from /proc/<pid>/maps.
+// Probe PROT_EXEC in this same dex2oat domain first so strict SELinux policies fall back cleanly.
+static int a17_preload_to_memfd(int fd) {
+    if (fd < 0) return -1;
+#ifdef __NR_memfd_create
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) return fd;
+    int mem_fd = (int)syscall(__NR_memfd_create, "", 0U);
+    if (mem_fd < 0) return fd;
+    off_t offset = 0;
+    while (offset < st.st_size) {
+        ssize_t copied = sendfile(mem_fd, fd, &offset, (size_t)(st.st_size - offset));
+        if (copied < 0) {
+            if (errno == EINTR) continue;
+            close(mem_fd);
+            return fd;
+        }
+        if (copied == 0) {
+            close(mem_fd);
+            return fd;
+        }
+    }
+    long page_size = sysconf(_SC_PAGESIZE);
+    size_t map_len = page_size > 0 ? (size_t)page_size : 4096;
+    void *probe = mmap(NULL, map_len, PROT_READ | PROT_EXEC, MAP_PRIVATE, mem_fd, 0);
+    if (probe == MAP_FAILED) {
+        close(mem_fd);
+        return fd;
+    }
+    munmap(probe, map_len);
+    if (lseek(mem_fd, 0, SEEK_SET) != 0) {
+        close(mem_fd);
+        return fd;
+    }
+    close(fd);
+    return mem_fd;
+#else
+    return fd;
+#endif
+}
 
 // Request {version=1, resource}: 1/2=preload32/64, 0x10..0x13=stock32/debug32/64/debug64.
 // Reply one byte (1 = OK) with exactly one SCM_RIGHTS descriptor.
@@ -84,7 +141,7 @@ static int a17_main(int argc, char **argv, const char *socket_name) {
     // A late Hook or an older mount namespace can still resolve stock to this wrapper.
     // Let the caller use the daemon's pre-mount stock FD, never recursively exec the path.
     if (target.st_dev == self.st_dev && target.st_ino == self.st_ino) return -2;
-    int fd = a17_preload(socket_name);
+    int fd = a17_preload_to_memfd(a17_preload(socket_name));
     char *old = getenv("LD_PRELOAD");
     char *saved = old ? strdup(old) : NULL;
     if (old && !saved) { if (fd >= 0) close(fd); fd = -1; }

@@ -18,6 +18,15 @@ final class ArtDBackend {
     boolean isLegacy() { return legacy; }
     boolean isStopped() { return stopped; }
 
+    static boolean shouldUseArtD(int sdkInt, String useArtService) {
+        return sdkInt >= 35
+                || (sdkInt == 34 && ("true".equals(useArtService) || "1".equals(useArtService)));
+    }
+
+    static int stateAfterAck(int current, int readyState, int activeState) {
+        return current == activeState ? activeState : readyState;
+    }
+
     synchronized void activateFallback(Runnable mount) {
         if (stopped || legacy || hasReceipt()) return;
         legacy = true;

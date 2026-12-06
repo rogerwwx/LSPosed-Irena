@@ -25,6 +25,7 @@ import static org.lsposed.lspd.ILSPManagerService.DEX2OAT_OK;
 import static org.lsposed.lspd.ILSPManagerService.DEX2OAT_SELINUX_PERMISSIVE;
 import static org.lsposed.lspd.ILSPManagerService.DEX2OAT_SEPOLICY_INCORRECT;
 import static org.lsposed.lspd.ILSPManagerService.DEX2OAT_ZN_WAITING;
+import static org.lsposed.lspd.ILSPManagerService.DEX2OAT_ZN_READY;
 import static org.lsposed.lspd.ILSPManagerService.DEX2OAT_ZN_ACTIVE;
 
 import android.net.LocalServerSocket;
@@ -34,6 +35,7 @@ import android.os.Build;
 import android.os.FileObserver;
 import android.os.Process;
 import android.os.SELinux;
+import android.os.SystemProperties;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -62,7 +64,8 @@ public class Dex2OatService implements Runnable {
     private final String[] dex2oatArray = new String[4];
     private final FileDescriptor[] fdArray = new FileDescriptor[6];
     private final FileObserver selinuxObserver;
-    private final boolean useArtD = Build.VERSION.SDK_INT >= 37;
+    private final boolean useArtD = ArtDBackend.shouldUseArtD(
+            Build.VERSION.SDK_INT, SystemProperties.get("dalvik.vm.useartservice", ""));
     private volatile int compatibility = DEX2OAT_OK;
     private final ArtDBackend artDBackend = new ArtDBackend();
 
@@ -431,7 +434,7 @@ public class Dex2OatService implements Runnable {
                 if (artDBackend.hasReceipt() && isSELinuxEnforcing()
                         && artDBackend.tryUseInjection(this::restoreArtDInjection)) {
                     if (recovering) selinuxObserver.stopWatching();
-                    if (compatibility != DEX2OAT_ZN_ACTIVE) compatibility = DEX2OAT_ZN_WAITING;
+                    compatibility = ArtDBackend.stateAfterAck(compatibility, DEX2OAT_ZN_READY, DEX2OAT_ZN_ACTIVE);
                     Log.i(TAG, recovering ? "A17 late Hook receipt; mount fallback removed, using ZN backend"
                             : "A17 artd injection acknowledged; using ZN backend");
                     return;
