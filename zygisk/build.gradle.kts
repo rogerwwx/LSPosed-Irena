@@ -112,6 +112,7 @@ abstract class Injected @Inject constructor(val magiskDir: String) {
 }
 
 dependencies {
+    implementation(libs.cxx)
     implementation(projects.core)
     implementation(projects.hiddenapi.bridge)
     implementation(projects.services.managerService)

@@ -79,7 +79,7 @@ val androidCompileSdkVersion by extra(37)
 val androidCompileNdkVersion by extra(libs.versions.ndk.get())
 val androidSourceCompatibility by extra(JavaVersion.VERSION_21)
 val androidTargetCompatibility by extra(JavaVersion.VERSION_21)
-val androidCmakeVersion by extra("3.28.0+")
+val androidCmakeVersion by extra("3.31.6+")
 
 tasks.register("Delete", Delete::class) {
     delete(rootProject.layout.buildDirectory)
