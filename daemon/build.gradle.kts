@@ -145,6 +145,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
 }
 
 dependencies {
+    implementation(libs.cxx)
     implementation(libs.libxposed.service)
     implementation(libs.libxposed.binder)
     compileOnly(libs.libxposed.api)

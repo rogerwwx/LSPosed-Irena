@@ -1,0 +1,165 @@
+name: Full Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'ci/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Run host tests
+        shell: bash
+        run: |
+          status=0
+          for script in daemon/src/testArtD/run-tests.sh zygisk/src/testNative/run-artd-tests.sh; do
+            echo "::group::$script"
+            bash "$script" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+  native:
+    name: Native ${{ matrix.build_type }} ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86, x86_64]
+        build_type: [Debug, Release]
+    env:
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_HARDLINK: "true"
+      CCACHE_BASEDIR: "${{ github.workspace }}"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: 'false'
+          packages: 'cmake;3.31.6'
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          max-size: 2G
+          key: ${{ runner.os }}-${{ matrix.abi }}-${{ matrix.build_type }}
+          restore-keys: ${{ runner.os }}-${{ matrix.abi }}-
+      - name: Setup Ninja
+        uses: seanmiddleditch/gha-setup-ninja@master
+        with:
+          version: 1.12.1
+      - name: Configure Gradle properties
+        run: |
+          echo 'org.gradle.caching=true' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.parallel=true' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
+          echo 'android.native.buildOutput=verbose' >> ~/.gradle/gradle.properties
+      - name: Build native targets
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --continue \
+            ":zygisk:buildCMake${{ matrix.build_type }}[${{ matrix.abi }}]" \
+            ":daemon:buildCMake${{ matrix.build_type }}[${{ matrix.abi }}]" \
+            ":dex2oat:buildCMake${{ matrix.build_type }}[${{ matrix.abi }}]" \
+            2>&1 | tee "native-${{ matrix.build_type }}-${{ matrix.abi }}.log"
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.build_type }}-${{ matrix.abi }}
+          path: native-*.log
+          if-no-files-found: warn
+
+  manager:
+    name: Manager assemble
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: 'false'
+          packages: 'cmake;3.31.6'
+      - name: Setup Ninja
+        uses: seanmiddleditch/gha-setup-ninja@master
+        with:
+          version: 1.12.1
+      - name: Configure Gradle properties
+        run: |
+          echo 'org.gradle.caching=true' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.parallel=true' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
+      - name: Assemble manager
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --continue :app:assembleDebug :app:assembleRelease 2>&1 | tee manager-assemble.log
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-assemble
+          path: manager-assemble.log
+          if-no-files-found: warn
+
+  summary:
+    name: Validation summary
+    if: always()
+    needs: [tests, native, manager]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write summary
+        shell: bash
+        run: |
+          {
+            echo '## Full Validation'
+            echo ''
+            echo '| Job | Result |'
+            echo '| --- | --- |'
+            echo '| Host tests | ${{ needs.tests.result }} |'
+            echo '| Native matrix | ${{ needs.native.result }} |'
+            echo '| Manager assemble | ${{ needs.manager.result }} |'
+          } >> "$GITHUB_STEP_SUMMARY"

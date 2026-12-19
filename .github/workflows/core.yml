@@ -54,7 +54,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           log-accepted-android-sdk-licenses: 'false'
-          packages: ''
+          packages: 'cmake;3.31.6'
 
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
@@ -68,10 +68,6 @@ jobs:
         uses: seanmiddleditch/gha-setup-ninja@master
         with:
           version: 1.12.1
-
-      - name: Remove Android's cmake
-        shell: bash
-        run: rm -rf $ANDROID_HOME/cmake
 
       - name: Configure Gradle properties
         run: |

@@ -58,3 +58,7 @@ android {
         register("dex2oat")
     }
 }
+
+dependencies {
+    implementation(libs.cxx)
+}

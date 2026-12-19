@@ -6,6 +6,7 @@
 #include <android/log.h>
 #include <array>
 #include <cinttypes>
+#include <cstdlib>
 #include <chrono>
 #include <thread>
 #include <functional>
@@ -43,7 +44,7 @@ namespace {
 
         int base = (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) ? 16 : 10;
         char *end;
-        auto result = strtoull(s, &end, base);
+        auto result = std::strtoull(s, &end, base);
         if (end == s) {
             return -1;
         }
