@@ -68,10 +68,10 @@ public class OnlineModule {
     private List<Release> releases = new ArrayList<>();
     @SerializedName("betaReleases")
     @Expose
-    private final List<Release> betaReleases = new ArrayList<>();
+    private List<Release> betaReleases = new ArrayList<>();
     @SerializedName("snapshotReleases")
     @Expose
-    private final List<Release> snapshotReleases = new ArrayList<>();
+    private List<Release> snapshotReleases = new ArrayList<>();
     @SerializedName("readme")
     @Expose
     private String readme;
@@ -102,7 +102,7 @@ public class OnlineModule {
     @SerializedName("stargazerCount")
     @Expose
     private Integer stargazerCount;
-    public boolean releasesLoaded = false;
+    public transient boolean releasesLoaded = false;
 
     @Nullable
     public String getName() {
@@ -157,6 +157,10 @@ public class OnlineModule {
     @Nullable
     public String getLatestReleaseTime() {
         return latestReleaseTime;
+    }
+
+    public void setLatestReleaseTime(String latestReleaseTime) {
+        this.latestReleaseTime = latestReleaseTime;
     }
 
     public void setReleases(List<Release> releases) {
@@ -266,9 +270,17 @@ public class OnlineModule {
         return latestBetaRelease;
     }
 
+    public void setLatestBetaRelease(String latestBetaRelease) {
+        this.latestBetaRelease = latestBetaRelease;
+    }
+
     @Nullable
     public String getLatestBetaReleaseTime() {
         return latestBetaReleaseTime;
+    }
+
+    public void setLatestBetaReleaseTime(String latestBetaReleaseTime) {
+        this.latestBetaReleaseTime = latestBetaReleaseTime;
     }
 
     @Nullable
@@ -276,9 +288,17 @@ public class OnlineModule {
         return latestSnapshotRelease;
     }
 
+    public void setLatestSnapshotRelease(String latestSnapshotRelease) {
+        this.latestSnapshotRelease = latestSnapshotRelease;
+    }
+
     @Nullable
     public String getLatestSnapshotReleaseTime() {
         return latestSnapshotReleaseTime;
+    }
+
+    public void setLatestSnapshotReleaseTime(String latestSnapshotReleaseTime) {
+        this.latestSnapshotReleaseTime = latestSnapshotReleaseTime;
     }
 
     @Nullable
@@ -286,8 +306,16 @@ public class OnlineModule {
         return betaReleases;
     }
 
+    public void setBetaReleases(List<Release> betaReleases) {
+        this.betaReleases = betaReleases;
+    }
+
     @Nullable
     public List<Release> getSnapshotReleases() {
         return snapshotReleases;
+    }
+
+    public void setSnapshotReleases(List<Release> snapshotReleases) {
+        this.snapshotReleases = snapshotReleases;
     }
 }

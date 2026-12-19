@@ -41,11 +41,14 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Future;
 
+import okhttp3.CacheControl;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.Request;
@@ -80,22 +83,37 @@ public class RepoLoader {
     // module as having no releases. The adapter tracks its refresh spinner.
     private volatile boolean repoLoaded = false;
     private volatile String requestedUpdateChannel;
-    // The full module list is only served by the backup host; modules.lsposed.org
-    // returns 403 for modules.json, and the blogcdn/cloudflare mirrors are dead.
+    private static final String MIRROR_REPO_URL = "https://backup.modules.lsposed.org/";
+    private static final String SITE_REPO_URL = "https://modules.lsposed.org/";
+    private static final int MODULE_LIST_READ_AHEAD = 4;
+    private static final int MODULE_LIST_FULL_WALK_BATCH = 8;
+    private static final int MODULE_LIST_MAX_PAGES = 200;
+    private static final CacheControl NO_CACHE = new CacheControl.Builder().noCache().build();
+    // backup.modules.lsposed.org serves the full modules.json snapshot, but rebuilds
+    // periodically and can lag days behind. modules.lsposed.org returns 403 for
+    // modules.json, yet serves live newest-first pages at module-list/<n>.json.
+    // We load the mirror snapshot as base and overlay live pages until a page agrees.
     private static final String[] listRepoUrls = new String[]{
-            "https://backup.modules.lsposed.org/"
+            MIRROR_REPO_URL
     };
-    // Per-module detail JSON is served by both the backup host and the public
-    // site, so the latter acts as a real fallback for module/<package>.json.
+    // Per-module detail JSON is live on modules.lsposed.org and lags on the mirror,
+    // so query the live site first and keep the mirror as fallback.
     private static final String[] detailRepoUrls = new String[]{
-            "https://backup.modules.lsposed.org/",
-            "https://modules.lsposed.org/"
+            SITE_REPO_URL,
+            MIRROR_REPO_URL
     };
     // Each module is mirrored as a GitHub repo under this org; used as a
     // last-resort README source when the JSON API omits it or is unreachable.
     private static final String moduleGithubReadmeUrl = "https://api.github.com/repos/Xposed-Modules-Repo/%s/readme";
     private final Resources resources = App.getInstance().getResources();
     private final String[] channels = resources.getStringArray(R.array.update_channel_values);
+
+    static class ModuleListPage {
+        List<OnlineModule> modules;
+        int page;
+        int pageCount;
+        int total;
+    }
 
     public boolean isRepoLoaded() {
         return repoLoaded;
@@ -113,24 +131,58 @@ public class RepoLoader {
         boolean loaded = false;
         Throwable lastError = null;
         try {
+            Map<String, OnlineModule> merged = new LinkedHashMap<>();
+            boolean hasBase = false;
+            String baseRawJson = null;
             for (String candidateRepoUrl : listRepoUrls) {
                 try {
                     String bodyString = requestString(candidateRepoUrl + "modules.json");
                     OnlineModule[] repoModules = parseRepoModules(bodyString);
-                    Files.write(repoFile, bodyString.getBytes(StandardCharsets.UTF_8));
-                    Log.i(App.TAG, "repo: fetched module list from " + candidateRepoUrl + " (" + repoModules.length + " entries, " + bodyString.length() + " bytes)");
-                    replaceRepoModules(repoModules);
-                    loaded = true;
+                    for (OnlineModule module : repoModules) {
+                        if (module != null && module.getName() != null && !module.getName().isEmpty()) {
+                            merged.put(module.getName(), module);
+                        }
+                    }
+                    hasBase = !merged.isEmpty();
+                    baseRawJson = bodyString;
+                    Log.i(App.TAG, "repo: fetched base module list from " + candidateRepoUrl + " (" + merged.size() + " entries, " + bodyString.length() + " bytes)");
                     break;
                 } catch (Throwable t) {
                     lastError = t;
                     Log.e(App.TAG, "load remote data from " + candidateRepoUrl, t);
                 }
             }
-            if (!loaded && lastError != null) {
+
+            int siteUpdatedCount = 0;
+            boolean siteComplete = false;
+            try {
+                int[] stats = overlayLiveModuleList(merged, hasBase);
+                siteUpdatedCount = stats[0];
+                siteComplete = stats[1] != 0;
+            } catch (Throwable t) {
+                lastError = t;
+                Log.w(App.TAG, "repo: live module-list overlay failed", t);
+            }
+
+            if (hasBase || (siteComplete && !merged.isEmpty())) {
+                OnlineModule[] repoModules = merged.values().toArray(OnlineModule[]::new);
+                String serialized = (siteUpdatedCount == 0 && baseRawJson != null)
+                        ? baseRawJson
+                        : new Gson().toJson(repoModules);
+                Files.write(repoFile, serialized.getBytes(StandardCharsets.UTF_8));
+                Log.i(App.TAG, "repo: published " + repoModules.length + " modules (hasBase=" + hasBase + ", siteUpdated=" + siteUpdatedCount + ", siteComplete=" + siteComplete + ")");
+                replaceRepoModules(repoModules);
+                loaded = true;
+            } else if (lastError != null) {
                 for (RepoListener listener : listeners) {
                     listener.onThrowable(lastError);
                 }
+            }
+        } catch (Throwable t) {
+            lastError = t;
+            Log.e(App.TAG, "load remote data failed", t);
+            for (RepoListener listener : listeners) {
+                listener.onThrowable(t);
             }
         } finally {
             if (!loaded) {
@@ -141,6 +193,150 @@ public class RepoLoader {
                 }
             }
         }
+    }
+
+    /**
+     * Walks {@code modules.lsposed.org/module-list/<n>.json} newest-first and merges
+     * entries that are newer than (or absent from) the mirror snapshot. Stops at the
+     * first page that fully agrees with the mirror.
+     *
+     * @return {@code [updatedEntryCount, completedFlag (1 or 0)]}
+     */
+    private int[] overlayLiveModuleList(Map<String, OnlineModule> merged, boolean hasBase) throws IOException {
+        ModuleListPage firstPage = fetchModuleListPage(1);
+        int pageCount = Math.max(1, Math.min(firstPage.pageCount, MODULE_LIST_MAX_PAGES));
+        int totalUpdated = mergePageEntries(merged, firstPage);
+        int pagesRead = 1;
+        if (pageCount == 1 || (hasBase && totalUpdated == 0)) {
+            Log.i(App.TAG, "repo: live site read 1/" + pageCount + " pages, updated " + totalUpdated + " entries");
+            return new int[]{totalUpdated, 1};
+        }
+
+        int batchSize = hasBase ? MODULE_LIST_READ_AHEAD : MODULE_LIST_FULL_WALK_BATCH;
+        int nextPage = 2;
+        while (nextPage <= pageCount) {
+            int endPage = Math.min(pageCount, nextPage + batchSize - 1);
+            List<Future<ModuleListPage>> futures = new ArrayList<>(endPage - nextPage + 1);
+            for (int p = nextPage; p <= endPage; p++) {
+                final int pageNum = p;
+                futures.add(App.getExecutorService().submit(() -> fetchModuleListPage(pageNum)));
+            }
+            for (int i = 0; i < futures.size(); i++) {
+                ModuleListPage page;
+                try {
+                    page = futures.get(i).get();
+                } catch (Throwable t) {
+                    cancelRemaining(futures, i + 1);
+                    if (hasBase) {
+                        Log.w(App.TAG, "repo: live site walk stopped at page " + (nextPage + i) + ": " + t.getMessage());
+                        return new int[]{totalUpdated, 0};
+                    }
+                    throw new IOException("Failed to fetch module-list page " + (nextPage + i), t);
+                }
+                pagesRead = nextPage + i;
+                int updatedOnPage = mergePageEntries(merged, page);
+                totalUpdated += updatedOnPage;
+                if (hasBase && updatedOnPage == 0) {
+                    cancelRemaining(futures, i + 1);
+                    Log.i(App.TAG, "repo: live site read " + pagesRead + "/" + pageCount + " pages (converged), updated " + totalUpdated + " entries");
+                    return new int[]{totalUpdated, 1};
+                }
+            }
+            nextPage = endPage + 1;
+        }
+        Log.i(App.TAG, "repo: live site read all " + pagesRead + "/" + pageCount + " pages, updated " + totalUpdated + " entries");
+        return new int[]{totalUpdated, 1};
+    }
+
+    private static void cancelRemaining(List<Future<ModuleListPage>> futures, int startIndex) {
+        for (int j = startIndex; j < futures.size(); j++) {
+            futures.get(j).cancel(true);
+        }
+    }
+
+    private ModuleListPage fetchModuleListPage(int pageNumber) throws IOException {
+        String bodyString = requestString(SITE_REPO_URL + "module-list/" + pageNumber + ".json");
+        ModuleListPage page = new Gson().fromJson(bodyString, ModuleListPage.class);
+        if (page == null || page.modules == null) {
+            throw new IOException("Invalid module-list page " + pageNumber);
+        }
+        return page;
+    }
+
+    static int mergePageEntries(Map<String, OnlineModule> modules, ModuleListPage page) {
+        if (page == null || page.modules == null) return 0;
+        int updated = 0;
+        for (OnlineModule entry : page.modules) {
+            if (mergePageEntry(modules, entry)) {
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    /**
+     * Folds a single live module-list page entry into {@code modules}.
+     * Compares only release versions/timestamps (not prose fields whose wording
+     * differs between hosts) so pagination converges on the first matching page.
+     */
+    static boolean mergePageEntry(Map<String, OnlineModule> modules, @Nullable OnlineModule entry) {
+        if (entry == null || entry.getName() == null || entry.getName().isEmpty()) {
+            return false;
+        }
+        OnlineModule known = modules.get(entry.getName());
+        if (known == null) {
+            if (entry.isHide() == null) entry.setHide(false);
+            if (entry.getReleases() == null) entry.setReleases(new ArrayList<>());
+            if (entry.getBetaReleases() == null) entry.setBetaReleases(new ArrayList<>());
+            if (entry.getSnapshotReleases() == null) entry.setSnapshotReleases(new ArrayList<>());
+            entry.releasesLoaded = false;
+            modules.put(entry.getName(), entry);
+            return true;
+        }
+
+        String entryRelease = safeString(entry.getLatestRelease());
+        String entryReleaseTime = safeString(entry.getLatestReleaseTime());
+        String entryBetaTime = safeString(entry.getLatestBetaReleaseTime());
+        String entrySnapshotTime = safeString(entry.getLatestSnapshotReleaseTime());
+
+        boolean newerRelease = !entryRelease.isEmpty()
+                && !entryRelease.equals(safeString(known.getLatestRelease()))
+                && entryReleaseTime.compareTo(safeString(known.getLatestReleaseTime())) >= 0;
+        boolean newerBeta = entryBetaTime.compareTo(safeString(known.getLatestBetaReleaseTime())) > 0;
+        boolean newerSnapshot = entrySnapshotTime.compareTo(safeString(known.getLatestSnapshotReleaseTime())) > 0;
+        if (!newerRelease && !newerBeta && !newerSnapshot) {
+            return false;
+        }
+
+        if (entry.getDescription() != null) known.setDescription(entry.getDescription());
+        if (entry.getSummary() != null) known.setSummary(entry.getSummary());
+        if (entry.getUrl() != null) known.setUrl(entry.getUrl());
+        if (entry.getHomepageUrl() != null) known.setHomepageUrl(entry.getHomepageUrl());
+        if (entry.getSourceUrl() != null) known.setSourceUrl(entry.getSourceUrl());
+        if (entry.getStargazerCount() != null) known.setStargazerCount(entry.getStargazerCount());
+        if (entry.getUpdatedAt() != null) known.setUpdatedAt(entry.getUpdatedAt());
+        if (newerRelease) {
+            known.setLatestRelease(entry.getLatestRelease());
+            known.setLatestReleaseTime(entry.getLatestReleaseTime());
+        }
+        if (newerBeta) {
+            known.setLatestBetaRelease(entry.getLatestBetaRelease());
+            known.setLatestBetaReleaseTime(entry.getLatestBetaReleaseTime());
+        }
+        if (newerSnapshot) {
+            known.setLatestSnapshotRelease(entry.getLatestSnapshotRelease());
+            known.setLatestSnapshotReleaseTime(entry.getLatestSnapshotReleaseTime());
+        }
+        // Clear outdated snapshot releases so the detail view fetches fresh APKs from the live site.
+        known.setReleases(new ArrayList<>());
+        known.setBetaReleases(new ArrayList<>());
+        known.setSnapshotReleases(new ArrayList<>());
+        known.releasesLoaded = false;
+        return true;
+    }
+
+    private static String safeString(@Nullable String s) {
+        return s == null ? "" : s;
     }
 
     private OnlineModule[] parseRepoModules(String bodyString) throws IOException {
@@ -162,7 +358,7 @@ public class RepoLoader {
     }
 
     private String requestString(String url) throws IOException {
-        try (var response = App.getOkHttpClient().newCall(new Request.Builder().url(url).build()).execute()) {
+        try (var response = App.getOkHttpClient().newCall(new Request.Builder().url(url).cacheControl(NO_CACHE).build()).execute()) {
             if (!response.isSuccessful()) {
                 throw new IOException("Unexpected response " + response.code() + " from " + response.request().url());
             }
@@ -204,36 +400,49 @@ public class RepoLoader {
         }
     }
 
+    @Nullable
+    static ModuleVersion resolveModuleVersion(OnlineModule module, String channel, String[] channels) {
+        String release = module.getLatestRelease();
+        if (channel.equals(channels[1]) && module.getLatestBetaRelease() != null && !module.getLatestBetaRelease().isEmpty()) {
+            release = module.getLatestBetaRelease();
+        } else if (channel.equals(channels[2])) {
+            if (module.getLatestSnapshotRelease() != null && !module.getLatestSnapshotRelease().isEmpty())
+                release = module.getLatestSnapshotRelease();
+            else if (module.getLatestBetaRelease() != null && !module.getLatestBetaRelease().isEmpty())
+                release = module.getLatestBetaRelease();
+        }
+        if (release == null || release.isEmpty()) return null;
+        var splits = release.split("-", 2);
+        if (splits.length < 2) return null;
+        try {
+            return new ModuleVersion(Long.parseLong(splits[0]), splits[1]);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
     synchronized private void updateLatestVersion(OnlineModule[] onlineModules, String channel) {
         Map<String, ModuleVersion> versions = new ConcurrentHashMap<>();
         for (var module : onlineModules) {
-            String release = module.getLatestRelease();
-            if (channel.equals(channels[1]) && module.getLatestBetaRelease() != null && !module.getLatestBetaRelease().isEmpty()) {
-                release = module.getLatestBetaRelease();
-            } else if (channel.equals(channels[2])) {
-                if (module.getLatestSnapshotRelease() != null && !module.getLatestSnapshotRelease().isEmpty())
-                    release = module.getLatestSnapshotRelease();
-                else if (module.getLatestBetaRelease() != null && !module.getLatestBetaRelease().isEmpty())
-                    release = module.getLatestBetaRelease();
-            }
-            if (release == null || release.isEmpty()) continue;
-            var splits = release.split("-", 2);
-            if (splits.length < 2) continue;
-            long verCode;
-            String verName;
-            try {
-                verCode = Long.parseLong(splits[0]);
-                verName = splits[1];
-            } catch (NumberFormatException ignored) {
-                continue;
-            }
+            ModuleVersion ver = resolveModuleVersion(module, channel, channels);
+            if (ver == null) continue;
             String pkgName = module.getName();
-            versions.put(pkgName, new ModuleVersion(verCode, verName));
+            if (pkgName != null) {
+                versions.put(pkgName, ver);
+            }
         }
         latestVersion = versions;
         repoLoaded = true;
         for (RepoListener listener : listeners) {
             listener.onRepoLoaded();
+        }
+    }
+
+    private void updateSingleModuleLatestVersion(String packageName, OnlineModule module) {
+        var channel = App.getPreferences().getString("update_channel", channels[0]);
+        ModuleVersion ver = resolveModuleVersion(module, channel, channels);
+        if (ver != null) {
+            latestVersion.put(packageName, ver);
         }
     }
 
@@ -254,6 +463,17 @@ public class RepoLoader {
     @Nullable
     public ModuleVersion getModuleLatestVersion(String packageName) {
         return repoLoaded ? latestVersion.getOrDefault(packageName, null) : null;
+    }
+
+    public boolean hasRelease(@Nullable OnlineModule module) {
+        if (module == null) return false;
+        var releases = getReleases(module.getName());
+        if (releases != null && !releases.isEmpty()) return true;
+        return !safeString(module.getLatestRelease()).isEmpty()
+                || !safeString(module.getLatestBetaRelease()).isEmpty()
+                || !safeString(module.getLatestSnapshotRelease()).isEmpty()
+                || !safeString(module.getLatestBetaReleaseTime()).isEmpty()
+                || !safeString(module.getLatestSnapshotReleaseTime()).isEmpty();
     }
 
     @Nullable
@@ -311,7 +531,10 @@ public class RepoLoader {
         }
         String candidateRepoUrl = detailRepoUrls[attempt];
         Log.i(App.TAG, "repo: loadRemoteReleases " + packageName + " attempt " + attempt + " -> " + candidateRepoUrl);
-        App.getOkHttpClient().newCall(new Request.Builder().url(String.format(candidateRepoUrl + "module/%s.json", packageName)).build()).enqueue(new Callback() {
+        App.getOkHttpClient().newCall(new Request.Builder()
+                .url(String.format(candidateRepoUrl + "module/%s.json", packageName))
+                .cacheControl(NO_CACHE)
+                .build()).enqueue(new Callback() {
             @Override
             public void onFailure(@NonNull Call call, @NonNull IOException e) {
                 Log.w(App.TAG, "repo: detail fetch failed for " + packageName + " from " + call.request().url() + ": " + e.getMessage());
@@ -343,6 +566,7 @@ public class RepoLoader {
                     }
                     module.releasesLoaded = true;
                     onlineModules.replace(packageName, module);
+                    updateSingleModuleLatestVersion(packageName, module);
                 } catch (Throwable t) {
                     Log.e(App.TAG, "repo: detail parse failed for " + packageName, t);
                     loadRemoteReleases(packageName, attempt + 1);
