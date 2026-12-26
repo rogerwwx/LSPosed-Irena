@@ -46,6 +46,8 @@
     <string name="install_summary">点击安装 LSPosed</string>
     <string name="not_installed">未安装</string>
     <string name="not_install_summary">LSPosed 未安装</string>
+    <string name="version_mismatch">版本不匹配</string>
+    <string name="version_mismatch_summary">管理器与运行中的框架来自不同版本。请刷入对应版本压缩包后重启，或重新安装框架。</string>
     <string name="activated">已激活</string>
     <string name="partial_activated">部分激活</string>
     <string name="selinux_policy_not_loaded_summary">SEPolicy 未被正确加载</string>
@@ -260,4 +262,64 @@
     <string name="inline_hooks_restart">已保存，彻底停止并重新打开目标应用后生效。</string>
     <string name="inline_hooks_load_failed">无法加载应用兼容设置，请下拉重试。</string>
     <string name="inline_hooks_save_failed">保存失败，勾选状态未改变。</string>
+
+    <!-- Compose Miuix UI 与导航 -->
+    <string name="nav_overview">概览</string>
+    <string name="nav_modules">模块</string>
+    <string name="nav_repository">仓库</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_logs">日志</string>
+    <string name="nav_about">关于</string>
+
+    <!-- Compose Miuix 主题与外观 -->
+    <string name="settings_ui_style">界面风格</string>
+    <string name="settings_color_mode">色彩模式</string>
+    <string name="color_mode_system">跟随系统</string>
+    <string name="color_mode_light">浅色</string>
+    <string name="color_mode_dark">深色</string>
+    <string name="color_mode_monet_system">动态取色（跟随系统）</string>
+    <string name="color_mode_monet_light">动态取色（浅色）</string>
+    <string name="color_mode_monet_dark">动态取色（深色）</string>
+    <string name="settings_pure_black">纯黑深色主题</string>
+    <string name="settings_pure_black_summary">深色模式下使用纯黑背景</string>
+    <string name="settings_accent_color">强调色</string>
+    <string name="accent_default">默认</string>
+    <string name="accent_pink">粉色</string>
+    <string name="accent_red">红色</string>
+    <string name="accent_orange">橙色</string>
+    <string name="accent_amber">琥珀</string>
+    <string name="accent_yellow">黄色</string>
+    <string name="accent_lime">黄绿</string>
+    <string name="accent_green">绿色</string>
+    <string name="accent_cyan">青色</string>
+    <string name="accent_teal">青绿</string>
+    <string name="accent_light_blue">浅蓝</string>
+    <string name="accent_blue">蓝色</string>
+    <string name="accent_indigo">靛青</string>
+    <string name="accent_deep_purple">深紫</string>
+    <string name="accent_purple">紫色</string>
+    <string name="accent_blue_grey">灰蓝</string>
+    <string name="accent_brown">棕色</string>
+    <string name="settings_glass_bottom_bar">液态玻璃底栏</string>
+    <string name="settings_glass_bottom_bar_summary">使用悬浮液态玻璃底部导航栏（需要 Android 13+）</string>
+    <string name="settings_enable_navigation_badge">导航栏角标</string>
+    <string name="settings_enable_navigation_badge_summary">在导航项上显示已启用模块数与可更新数</string>
+    <string name="settings_page_scale">界面缩放</string>
+    <string name="settings_page_scale_summary">调整界面显示比例（%d%%）</string>
+    <string name="settings_swipe_dismiss">侧滑返回</string>
+    <string name="settings_swipe_dismiss_summary">在二级页面边缘横向滑动返回上一页</string>
+    <string name="settings_predictive_back">预测性返回手势</string>
+    <string name="settings_predictive_back_summary">启用对预测性返回手势的支持</string>
+    <string name="theme_preview_title">效果预览</string>
+    <string name="theme_preview_sample_card">示例卡片</string>
+    <string name="theme_preview_sample_summary">实时预览主题色、背景层级与显示比例</string>
+    <string name="theme_reset_default">恢复默认</string>
+
+    <!-- Compose Miuix 日志 -->
+    <string name="logs_parsed_view">解析</string>
+    <string name="logs_raw_view">原始</string>
+    <string name="logs_word_wrap">自动换行</string>
+    <string name="logs_level_all">全部</string>
+    <string name="logs_copy_hint">长按条目可复制原始日志</string>
+    <string name="copied_to_clipboard">已复制到剪贴板</string>
 </resources>

@@ -9,19 +9,22 @@ input:disabled {
 }
 
 html {
+  padding: 0;
+  margin: 0;
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
   font: -apple-system-body;
 }
 
 body {
+  padding: 0;
   color: var(--textPrimary);
   background-color: var(--background);
 }
 
 a {
   color: var(--link);
-  text-decoration: none;
+  text-decoration: underline;
   -webkit-tap-highlight-color: var(--link-highlight);
   word-break: break-word;
 }
@@ -58,6 +61,17 @@ blockquote {
 
 table, table *, pre {
   touch-action: pan-x;
+}
+
+/* context: https://github.com/github/special-projects/issues/620
+   We allow users to specify different images for dark/light appearances on dotcom.
+*/
+:root[data-color-mode="dark"] .markdown-body a[href$="#gh-light-mode-only"] {
+  display: none;
+}
+
+:root[data-color-mode="light"] .markdown-body a[href$="#gh-dark-mode-only"] {
+  display: none;
 }
 
 .markdown-body ul.contains-task-list {
@@ -133,7 +147,7 @@ input[type="checkbox"] {
   margin-top: 0 !important;
 }
 
-.markdown-body > :last-child {
+.markdown-body > :last-child:not(.tlb) {
   margin-bottom: 0 !important;
 }
 
@@ -146,11 +160,6 @@ input[type="checkbox"] {
   color: var(--red-600);
 }
 
-/* GitHub now emits the heading permalink anchor as a sibling AFTER the
-   heading (not a child), so the old ".../h6 .octicon-link" hide rule no
-   longer matches it and the floated icon leaks into the left gutter of the
-   following block. These permalinks are useless in this viewer (no hover,
-   no address bar), so hide them outright. */
 .markdown-body .anchor {
   display: none;
 }
@@ -222,6 +231,15 @@ input[type="checkbox"] {
   font-size: inherit;
 }
 
+.markdown-body summary h1, .markdown-body summary h2, .markdown-body summary h3, .markdown-body summary h4, .markdown-body summary h5, .markdown-body summary h6 {
+    display: inline-block;
+}
+
+.markdown-body summary h1, .markdown-body summary h2 {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
 .markdown-body h1 {
   font-size: 2em;
 }
@@ -274,7 +292,11 @@ input[type="checkbox"] {
   margin-top: 16px;
 }
 
-.markdown-body li + li {
+.markdown-body li:not(.task-list-item) li:not(.tlb-li) {
+  margin-left: 24px;
+}
+
+.markdown-body li:not(.tlb-li) + li:not(.tlb-li) {
   margin-top: .25em;
 }
 
@@ -323,6 +345,10 @@ input[type="checkbox"] {
   background-color: initial;
 }
 
+.markdown-body table th a, .markdown-body table td a {
+  word-break: normal;
+}
+
 .markdown-body img {
   max-width: 100%;
   box-sizing: initial;
@@ -343,10 +369,11 @@ input[type="checkbox"] {
   background-color: var(--videoBackground);
 }
 
-.markdown-body .emoji {
+.markdown-body g-emoji {
   max-width: none;
   vertical-align: text-top;
   background-color: initial;
+  font-family: var(--code-font);
 }
 
 .markdown-body span.frame {
@@ -523,9 +550,69 @@ input[type="checkbox"] {
   border-top: 0;
 }
 
-.open.octicon, .draft.octicon, .closed.octicon, .merged.octicon, .color-text-secondary.octicon {
+.markdown-alert {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  color: inherit;
+  border-left: 0.25em solid;
+}
+
+.markdown-alert > :first-child {
+  margin-top: 0;
+}
+
+.markdown-alert > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-alert .markdown-alert-title {
+  display: flex;
+  font-weight: 500;
+  align-items: center;
+}
+
+.markdown-alert.markdown-alert-note {
+  border-left-color: var(--color-accent-fg);
+}
+
+.markdown-alert.markdown-alert-note .markdown-alert-title {
+  color: var(--color-accent-fg);
+}
+
+.markdown-alert.markdown-alert-important {
+  border-left-color: var(--color-done-fg);
+}
+
+.markdown-alert.markdown-alert-important .markdown-alert-title {
+  color: var(--color-done-fg);
+}
+
+.markdown-alert.markdown-alert-warning {
+  border-left-color: var(--color-attention-fg);
+}
+
+.markdown-alert.markdown-alert-warning .markdown-alert-title {
+  color: var(--color-attention-fg);
+}
+
+.markdown-alert.markdown-alert-tip {
+  border-left-color: var(--color-success-fg);
+}
+
+.markdown-alert.markdown-alert-tip .markdown-alert-title {
+  color: var(--color-success-fg);
+}
+
+.markdown-alert.markdown-alert-caution {
+  border-left-color: var(--color-danger-fg);
+}
+
+.markdown-alert.markdown-alert-caution .markdown-alert-title {
+  color: var(--color-danger-fg);
+}
+
+.octicon, .open.octicon, .draft.octicon, .closed.octicon, .merged.octicon, .color-text-secondary.octicon, .color-fg-muted.octicon {
   display: inline-block;
-  margin-top: 0.15em;
   vertical-align: text-top;
   fill: currentColor;
   width: 1em;
@@ -533,24 +620,48 @@ input[type="checkbox"] {
   font: -apple-system-body;
 }
 
-.open.octicon {
-  color: var(--color-icon-success);
+.octicon-issue-opened {
+  color: var(--color-issue-open);
 }
 
-.draft.octicon {
-  color: var(--textTertiary);
+.octicon-issue-closed {
+  color: var(--color-issue-closed);
 }
 
-.closed.octicon {
-  color: var(--color-text-danger);
+.octicon-git-pull-request {
+  color: var(--color-pr-open);
 }
 
-.merged.octicon {
-  color: var(--purple-500);
+.octicon-git-pull-request-closed {
+  color: var(--color-pr-closed);
+}
+
+.octicon-git-merge {
+  color: var(--color-pr-merged);
+}
+
+.octicon-git-pull-request-draft {
+  color: var(--color-pr-draft);
+}
+
+.octicon-skip {
+  color: var(--color-skip);
 }
 
 .color-text-secondary.octicon {
   color: var(--textSecondary);
+}
+
+.color-fg-accent {
+  color: var(--color-accent-fg);
+}
+
+.color-fg-attention {
+  color: var(--color-attention-fg);
+}
+
+.color-fg-done {
+    color: var(--color-done-fg);
 }
 
 .reference {
@@ -568,8 +679,20 @@ input[type="checkbox"] {
   color: var(--textTertiary);
 }
 
+.email-quoted-reply {
+  white-space: pre-wrap;
+  padding: 0 12px;
+  margin: 12px 0;
+  color: var(--textTertiary);
+  border-left: 4px solid var(--blockquote-border);
+}
+
 .mr-1 {
   margin-right: 4px;
+}
+
+.mr-2 {
+  margin-right: 8px;
 }
 
 .ml-1 {
@@ -586,4 +709,174 @@ input[type="checkbox"] {
 
 .Box {
   border-radius: 6px;
+}
+
+.user-mention-viewer {
+   color: var(--user-mention-color-fg);
+   background-color: var(--user-mention-color-bg);
+   padding: 0 2px;
+   margin: 0 -2px;
+}
+
+/* Primer */
+
+.pl-3 {
+    padding-left: 16px;
+}
+
+.ml-3 {
+    margin-left: 16px !important;
+}
+
+.px-3 {
+    padding-right: 16px !important;
+    padding-left: 16px !important;
+}
+
+.mr-3 {
+    margin-right: 16px;
+}
+
+.color-border-subtle {
+    border-color: var(--border) !important;
+}
+
+.color-bg-subtle {
+    background-color: var(--tlb-header-bg) !important;
+}
+
+.color-fg-muted {
+    color: var(--color-fg-muted);
+}
+
+.color-fg-open {
+    color: var(--color-pr-open);
+}
+
+.color-fg-done {
+    color: var(--color-pr-merged);
+}
+
+/* Flexbox */
+.d-flex {
+    display: flex !important;
+}
+
+.vertical-center-flex {
+    align-items: center !important;
+}
+
+.flex-items-center {
+    align-items: center !important;
+}
+
+.flex-1 {
+    flex: 1;
+}
+
+.d-inline-flex {
+    display: inline-flex !important;
+}
+
+/* Mobile Tasklist Blocks */
+.tlb-header-title {
+    font-style: normal !important;
+    font-weight: 500 !important;
+    font-size: 0.88235294em !important;
+    line-height: 1.17647059em !important;
+    margin-block-start: 0px !important;
+    margin-block-end: 0px !important;
+}
+
+.tlb {
+    margin-bottom: 1em !important;
+    margin-right: 1px !important;
+}
+
+.tlb-border {
+    border: 1px solid var(--border) !important;
+}
+
+.rounded {
+    border-radius: 10px !important;
+}
+
+.tlb-rounded-header {
+    border-radius: 10px 10px 0px 0px !important;
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+.tlb-icon {
+    padding-right: 16px;
+}
+
+.list-style-none {
+    list-style: none;
+}
+
+.tlb-ol {
+    margin: 0px !important;
+    padding: 0px !important;
+}
+
+.tlb-li {
+    margin: 0px !important;
+}
+
+.tlb-text {
+    padding-top: 0.8824em;
+    padding-bottom: 0.8824em;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.2941em;
+}
+
+ol li:last-child .tlb-text {
+    border-bottom: 0px;
+}
+
+.border-bottom {
+    border-bottom: 1px solid var(--border) !important;
+}
+
+.tlb-item-title {
+    line-height: 1.2941em !important;
+    font-size: 1em !important;
+}
+
+.tlb-issue-octicon {
+    margin-top: 0px !important;
+    fill: var(--color-issue-open);
+}
+
+.tlb-link-style-none {
+    color: inherit !important;
+    text-decoration: none !important;
+}
+
+.tlb-issue-reference-number {
+    color: var(--gray-500);
+}
+
+.tlb-overflow {
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.tlb-issue-icon {
+    font-size: inherit !important;
+    margin-top: 1em !important;
+}
+
+.tlb-checkbox {
+  transform: translate(0px);
+  height: 0.9412em !important;
+  width: 0.9412em !important;
+  font-size: 1em !important;
+  margin: 0px !important;
+  margin-top: 1em !important;
+}
+
+.tlb-line-height {
+    line-height: 1em !important;
 }

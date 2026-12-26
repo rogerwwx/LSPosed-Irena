@@ -27,7 +27,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.lsposed.manager.App;
 import org.lsposed.manager.ConfigManager;
-import org.lsposed.manager.adapters.ScopeAdapter;
+import org.lsposed.manager.adapters.AppHelper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -35,8 +35,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
-
-import rikka.core.os.FileUtils;
 
 public class BackupUtils {
     private static final int VERSION = 3;
@@ -63,9 +61,9 @@ public class BackupUtils {
             moduleObject.put("enable", ModuleUtil.getInstance().isModuleEnabled(module.packageName, module.userId));
             moduleObject.put("package", module.packageName);
             moduleObject.put("userId", module.userId);
-            List<ScopeAdapter.ApplicationWithEquals> scope = ConfigManager.getModuleScope(module.packageName);
+            List<AppHelper.ApplicationWithEquals> scope = ConfigManager.getModuleScope(module.packageName);
             JSONArray scopeArray = new JSONArray();
-            for (ScopeAdapter.ApplicationWithEquals s : scope) {
+            for (AppHelper.ApplicationWithEquals s : scope) {
                 if (s.userId != module.userId) continue;
                 JSONObject app = new JSONObject();
                 app.put("package", s.packageName);
@@ -95,7 +93,11 @@ public class BackupUtils {
         try (GZIPInputStream gzipInputStream = new GZIPInputStream(App.getInstance().getContentResolver().openInputStream(uri), 32)) {
             StringBuilder string = new StringBuilder();
             try (var os = new ByteArrayOutputStream()) {
-                FileUtils.copy(gzipInputStream, os);
+                byte[] buffer = new byte[8192];
+                int len;
+                while ((len = gzipInputStream.read(buffer)) != -1) {
+                    os.write(buffer, 0, len);
+                }
                 string.append(os);
             }
             gzipInputStream.close();
@@ -116,14 +118,14 @@ public class BackupUtils {
                         ModuleUtil.getInstance().setModuleEnabled(name, userId, enabled);
                         if (!enabled) continue;
                         JSONArray scopeArray = moduleObject.getJSONArray("scope");
-                        HashSet<ScopeAdapter.ApplicationWithEquals> scope = new HashSet<>(ConfigManager.getModuleScope(name));
+                        HashSet<AppHelper.ApplicationWithEquals> scope = new HashSet<>(ConfigManager.getModuleScope(name));
                         scope.removeIf(app -> app.userId == userId);
                         for (int j = 0; j < scopeArray.length(); j++) {
                             if (version >= 2) {
                                 JSONObject app = scopeArray.getJSONObject(j);
-                                scope.add(new ScopeAdapter.ApplicationWithEquals(app.getString("package"), app.getInt("userId")));
+                                scope.add(new AppHelper.ApplicationWithEquals(app.getString("package"), app.getInt("userId")));
                             } else {
-                                scope.add(new ScopeAdapter.ApplicationWithEquals(scopeArray.getString(j), 0));
+                                scope.add(new AppHelper.ApplicationWithEquals(scopeArray.getString(j), 0));
                             }
                         }
                         ConfigManager.setModuleScope(name, module.legacy, scope);

@@ -14,8 +14,8 @@
     --blue-000: #f1f8ff;
     --gray-1000: #050505;
     --gray-950: #0b0b0d;
-    --gray-900: #17181a;
-    --gray-850: #242528;
+    --gray-900: #17181c;
+    --gray-850: #1f1f24;
     --gray-800: #2f3037;
     --gray-750: #383a42;
     --gray-700: #41434e;
@@ -112,8 +112,18 @@
     --backgroundElevatedTertiary: var(--gray-000);
     --backgroundInset: var(--gray-200);
     --link-hover: var(--gray-200);
-    --color-icon-success: var(--green-600);
-    --color-text-danger: var(--red-600);
+    --color-issue-open: var(--green-500);
+    --color-issue-closed: var(--purple-500);
+    --color-pr-open: var(--green-500);
+    --color-pr-closed: var(--red-600);
+    --color-pr-merged: var(--purple-500);
+    --color-pr-draft: var(--iconPrimary);
+    --color-accent-fg: var(--blue-600);
+    --color-attention-fg: var(--yellow-900);
+    --color-done-fg: #8250DF; /* Primer Light Mode - Purple 5 */
+    --color-success-fg: var(--green-500);
+    --color-danger-fg: var(--red-600);
+    --color-skip: var(--iconPrimary);
     --diffLineNumberAdditionBackground: #dcffe4;
     --diffLineNumberAdditionText: #22863a;
     --diffLineAdditionBackground: #f0fff4;
@@ -124,6 +134,7 @@
     --suggestedChangeAdditionText: #ffffff;
     --suggestedChangeDeletionBackground: rgba(218,54,51,0.6);
     --suggestedChangeAdditionBackground: rgba(46,160,67,0.6);
+    --suggestedChangeCommitButtonBackgroundDisabled: var(--gray-250);
     --videoBackground: #000000;
 }
 
@@ -148,9 +159,13 @@
     --frame-border: var(--hr-background);
     --frame-color: var(--gray-850);
     --mention-color: var(--gray-850);
+    --user-mention-color-fg: #442c12;
+    --user-mention-color-bg: #fff0bb;
     --email-toggle-color: var(--kbd-color);
     --email-toggle-background: var(--blockquote-border);
     --email-quoted-color: var(--blockquote-color);
     --keyword-color: var(--gray-400);
     --code-font: ui-monospace, Menlo, monospace;
+    --tlb-header-bg: var(--gray-050);
+    --color-fg-muted: #656d76;
 }

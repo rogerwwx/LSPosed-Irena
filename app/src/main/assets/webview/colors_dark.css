@@ -14,8 +14,8 @@
     --blue-000: #f5faff;
     --gray-1000: #050505;
     --gray-950: #0b0b0d;
-    --gray-900: #17181a;
-    --gray-850: #242528;
+    --gray-900: #17181c;
+    --gray-850: #1f1f24;
     --gray-800: #2e2f37;
     --gray-750: #383a42;
     --gray-700: #41434e;
@@ -97,7 +97,7 @@
     --textSecondary: var(--gray-300);
     --textTertiary: var(--gray-400);
     --textPlaceholder: rgba(145, 148, 161, 0.5);
-    --link: var(--blue-400);
+    --link: var(--blue-300);
     --appBackground: var(--gray-1000);
     --backgroundSecondary: var(--gray-900);
     --backgroundTertiary: var(--gray-850);
@@ -112,8 +112,18 @@
     --backgroundElevatedTertiary: rgba(191, 193, 201, 0.08);
     --backgroundInset: var(--gray-900);
     --link-hover: var(--gray-800);
-    --color-icon-success: var(--green-600);
-    --color-text-danger: var(--red-600);
+    --color-issue-open: var(--green-500);
+    --color-issue-closed: var(--purple-500);
+    --color-pr-open: var(--green-500);
+    --color-pr-closed: var(--red-600);
+    --color-pr-merged: var(--purple-500);
+    --color-pr-draft: var(--iconPrimary);
+    --color-accent-fg: var(--blue-300);
+    --color-attention-fg: var(--yellow-400);
+    --color-done-fg: #A371F7; /* Primer Dark Mode - Purple 4 */
+    --color-success-fg: var(--green-500);
+    --color-danger-fg: var(--red-500);
+    --color-skip: var(--iconPrimary);
     --diffLineNumberAdditionBackground: #08260f;
     --diffLineNumberAdditionText: #95f0ab;
     --diffLineAdditionBackground: #061c0b;
@@ -124,6 +134,7 @@
     --suggestedChangeAdditionText: #ffffff;
     --suggestedChangeDeletionBackground: rgba(218,54,51,0.6);
     --suggestedChangeAdditionBackground: rgba(46,160,67,0.6);
+    --suggestedChangeCommitButtonBackgroundDisabled: var(--backgroundElevatedTertiary);
     --videoBackground: #000000;
 }
 
@@ -148,9 +159,13 @@
     --frame-border: var(--hr-background);
     --frame-color: var(--gray-200);
     --mention-color: var(--textPrimary);
+    --user-mention-color-fg: #ffd467;
+    --user-mention-color-bg: rgba(204, 143, 44, 0.38);
     --email-toggle-color: var(--kbd-color);
     --email-toggle-background: var(--blockquote-border);
     --email-quoted-color: var(--blockquote-color);
     --keyword-color: var(--gray-600);
     --code-font: ui-monospace, Menlo, monospace;
+    --tlb-header-bg: var(--gray-900);
+    --color-fg-muted: #7d8590;
 }

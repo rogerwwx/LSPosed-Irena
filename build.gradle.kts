@@ -28,7 +28,6 @@ plugins {
     alias(libs.plugins.agp.app) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.compose.compiler) apply false
-    alias(libs.plugins.nav.safeargs) apply false
 }
 
 cmaker {
@@ -88,7 +87,11 @@ tasks.register("Delete", Delete::class) {
 subprojects {
     plugins.withType(AndroidBasePlugin::class.java) {
         extensions.configure(CommonExtension::class.java) {
-            compileSdk = androidCompileSdkVersion
+            compileSdk {
+                version = release(androidCompileSdkVersion) {
+                    minorApiLevel = 2
+                }
+            }
             ndkVersion = androidCompileNdkVersion
             buildToolsVersion = androidBuildToolsVersion
 

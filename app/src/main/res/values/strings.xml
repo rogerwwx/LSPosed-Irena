@@ -273,4 +273,64 @@
     <string name="inline_hooks_restart">Saved. Fully stop and reopen the target app to apply.</string>
     <string name="inline_hooks_load_failed">Could not load app compatibility settings. Pull down to retry.</string>
     <string name="inline_hooks_save_failed">Could not save. The selection has not changed.</string>
+
+    <!-- Compose Miuix UI & Navigation -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_modules">Modules</string>
+    <string name="nav_repository">Repository</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_about">About</string>
+
+    <!-- Compose Miuix Theme & Appearance -->
+    <string name="settings_ui_style">Interface style</string>
+    <string name="settings_color_mode">Color mode</string>
+    <string name="color_mode_system">Follow system</string>
+    <string name="color_mode_light">Light</string>
+    <string name="color_mode_dark">Dark</string>
+    <string name="color_mode_monet_system">Dynamic (follow system)</string>
+    <string name="color_mode_monet_light">Dynamic (light)</string>
+    <string name="color_mode_monet_dark">Dynamic (dark)</string>
+    <string name="settings_pure_black">Pure black dark theme</string>
+    <string name="settings_pure_black_summary">Use pure black background in dark mode</string>
+    <string name="settings_accent_color">Accent color</string>
+    <string name="accent_default">Default</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_red">Red</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_yellow">Yellow</string>
+    <string name="accent_lime">Lime</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_cyan">Cyan</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_light_blue">Light blue</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_deep_purple">Deep purple</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_blue_grey">Blue grey</string>
+    <string name="accent_brown">Brown</string>
+    <string name="settings_glass_bottom_bar">Liquid glass bottom bar</string>
+    <string name="settings_glass_bottom_bar_summary">Use floating liquid glass navigation bar (Android 13+)</string>
+    <string name="settings_enable_navigation_badge">Navigation badges</string>
+    <string name="settings_enable_navigation_badge_summary">Show enabled module and update counts on navigation items</string>
+    <string name="settings_page_scale">Display scale</string>
+    <string name="settings_page_scale_summary">Scale the interface size (%d%%)</string>
+    <string name="settings_swipe_dismiss">Swipe to go back</string>
+    <string name="settings_swipe_dismiss_summary">Allow swiping from the edge on detail pages to navigate back</string>
+    <string name="settings_predictive_back">Predictive back</string>
+    <string name="settings_predictive_back_summary">Enable support for the predictive back gesture</string>
+    <string name="theme_preview_title">Preview</string>
+    <string name="theme_preview_sample_card">Sample card</string>
+    <string name="theme_preview_sample_summary">Live preview of colors, surfaces, and display scale</string>
+    <string name="theme_reset_default">Reset to default</string>
+
+    <!-- Compose Miuix Logs -->
+    <string name="logs_parsed_view">Parsed</string>
+    <string name="logs_raw_view">Raw</string>
+    <string name="logs_word_wrap">Word wrap</string>
+    <string name="logs_level_all">All</string>
+    <string name="logs_copy_hint">Long press an entry to copy raw log</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
 </resources>

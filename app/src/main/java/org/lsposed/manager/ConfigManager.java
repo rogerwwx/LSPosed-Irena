@@ -30,7 +30,7 @@ import android.util.Log;
 import org.lsposed.lspd.ILSPManagerService;
 import org.lsposed.lspd.models.Application;
 import org.lsposed.lspd.models.UserInfo;
-import org.lsposed.manager.adapters.ScopeAdapter;
+import org.lsposed.manager.adapters.AppHelper;
 import org.lsposed.manager.receivers.LSPManagerServiceHolder;
 
 import java.io.File;
@@ -139,7 +139,7 @@ public class ConfigManager {
         }
     }
 
-    public static boolean setModuleScope(String packageName, boolean legacy, Set<ScopeAdapter.ApplicationWithEquals> applications) {
+    public static boolean setModuleScope(String packageName, boolean legacy, Set<AppHelper.ApplicationWithEquals> applications) {
         try {
             List<Application> list = new ArrayList<>();
             applications.forEach(application -> {
@@ -161,8 +161,8 @@ public class ConfigManager {
         }
     }
 
-    public static List<ScopeAdapter.ApplicationWithEquals> getModuleScope(String packageName) {
-        List<ScopeAdapter.ApplicationWithEquals> list = new ArrayList<>();
+    public static List<AppHelper.ApplicationWithEquals> getModuleScope(String packageName) {
+        List<AppHelper.ApplicationWithEquals> list = new ArrayList<>();
         try {
             var applications = LSPManagerServiceHolder.getService().getModuleScope(packageName);
             if (applications == null) {
@@ -170,7 +170,7 @@ public class ConfigManager {
             }
             applications.forEach(application -> {
                 if (!application.packageName.equals(packageName)) {
-                    list.add(new ScopeAdapter.ApplicationWithEquals(application));
+                    list.add(new AppHelper.ApplicationWithEquals(application));
                 }
             });
         } catch (RemoteException e) {

@@ -3,11 +3,13 @@ agp = "9.2.1"
 # The app opts out of AGP's built-in Kotlin (android.builtInKotlin=false) and
 # applies KGP explicitly: every AGP 9.x release embeds Kotlin 2.2.10, which
 # cannot read the Kotlin 2.4.0 metadata that miuix 0.9.3 ships.
-kotlin = "2.4.10"
+kotlin = "2.5.0"
 # The Compose compiler plugin must match the KGP version above.
-composeCompiler = "2.4.10"
-compose = "1.11.2"
-miuix = "0.9.3"
+composeCompiler = "2.5.0"
+compose = "1.13.0"
+miuix = "0.9.5-rc06"
+activityCompose = "1.13.0"
+materialIcons = "1.7.8"
 nav = "2.9.8"
 glide = "5.0.7"
 okhttp = "5.3.2"
@@ -43,6 +45,7 @@ rikkax-recyclerview = { module = "dev.rikka.rikkax.recyclerview:recyclerview-ktx
 rikkax-widget-borderview = { module = "dev.rikka.rikkax.widget:borderview", version = "1.1.0" }
 rikkax-widget-mainswitchbar = { module = "dev.rikka.rikkax.widget:mainswitchbar", version = "1.0.2" }
 androidx-activity = { module = "androidx.activity:activity", version = "1.13.0" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-annotation = { module = "androidx.annotation:annotation", version = "1.10.0" }
 androidx-browser = { module = "androidx.browser:browser", version = "1.10.0" }
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version = "2.2.1" }
@@ -56,6 +59,7 @@ androidx-swiperefreshlayout = { module = "androidx.swiperefreshlayout:swiperefre
 androidx-viewpager2 = { module = "androidx.viewpager2:viewpager2", version = "1.1.0" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
 androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
+androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "materialIcons" }
 
 glide = { group = "com.github.bumptech.glide", name = "glide", version.ref = "glide" }
 glide-compiler = { group = "com.github.bumptech.glide", name = "compiler", version.ref = "glide" }
@@ -79,6 +83,10 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 # transitively).
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }
+miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
+miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
+miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
 
 cxx = { module = "org.lsposed.libcxx:libcxx", version.ref = "ndk" }
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed" }

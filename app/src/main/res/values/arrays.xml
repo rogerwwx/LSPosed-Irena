@@ -20,102 +20,6 @@
 
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
 
-    <string-array name="theme_texts" translatable="false">
-        <item>@string/dark_theme_off</item>
-        <item>@string/dark_theme_on</item>
-        <item>@string/dark_theme_follow_system</item>
-    </string-array>
-
-    <string-array name="theme_values" translatable="false">
-        <item>MODE_NIGHT_NO</item>
-        <item>MODE_NIGHT_YES</item>
-        <item>MODE_NIGHT_FOLLOW_SYSTEM</item>
-    </string-array>
-
-    <string-array name="color_values" translatable="false">
-        <item>SAKURA</item>
-        <item>MATERIAL_RED</item>
-        <item>MATERIAL_PINK</item>
-        <item>MATERIAL_PURPLE</item>
-        <item>MATERIAL_DEEP_PURPLE</item>
-        <item>MATERIAL_INDIGO</item>
-        <item>MATERIAL_BLUE</item>
-        <item>MATERIAL_LIGHT_BLUE</item>
-        <item>MATERIAL_CYAN</item>
-        <item>MATERIAL_TEAL</item>
-        <item>MATERIAL_GREEN</item>
-        <item>MATERIAL_LIGHT_GREEN</item>
-        <item>MATERIAL_LIME</item>
-        <item>MATERIAL_YELLOW</item>
-        <item>MATERIAL_AMBER</item>
-        <item>MATERIAL_ORANGE</item>
-        <item>MATERIAL_DEEP_ORANGE</item>
-        <item>MATERIAL_BROWN</item>
-        <item>MATERIAL_BLUE_GREY</item>
-    </string-array>
-
-    <string-array name="color_texts" translatable="false">
-        <item>@string/color_sakura</item>
-        <item>@string/color_red</item>
-        <item>@string/color_pink</item>
-        <item>@string/color_purple</item>
-        <item>@string/color_deep_purple</item>
-        <item>@string/color_indigo</item>
-        <item>@string/color_blue</item>
-        <item>@string/color_light_blue</item>
-        <item>@string/color_cyan</item>
-        <item>@string/color_teal</item>
-        <item>@string/color_green</item>
-        <item>@string/color_light_green</item>
-        <item>@string/color_lime</item>
-        <item>@string/color_yellow</item>
-        <item>@string/color_amber</item>
-        <item>@string/color_orange</item>
-        <item>@string/color_deep_orange</item>
-        <item>@string/color_brown</item>
-        <item>@string/color_blue_grey</item>
-    </string-array>
-
-    <string-array name="ui_style_texts" translatable="false">
-        <item>MIUIX</item>
-        <item>M3E</item>
-    </string-array>
-
-    <string-array name="ui_style_values" translatable="false">
-        <item>MIUIX</item>
-        <item>MATERIAL</item>
-    </string-array>
-
-    <string-array name="palette_style_values" translatable="false">
-        <item>TONAL_SPOT</item>
-        <item>VIBRANT</item>
-        <item>EXPRESSIVE</item>
-        <item>CONTENT</item>
-        <item>FIDELITY</item>
-        <item>RAINBOW</item>
-        <item>FRUIT_SALAD</item>
-    </string-array>
-
-    <string-array name="palette_style_texts" translatable="false">
-        <item>Tonal Spot</item>
-        <item>Vibrant</item>
-        <item>Expressive</item>
-        <item>Content</item>
-        <item>Fidelity</item>
-        <item>Rainbow</item>
-        <item>Fruit Salad</item>
-    </string-array>
-
-    <string-array name="color_spec_values" translatable="false">
-        <item>SPEC_2021</item>
-        <item>SPEC_2025</item>
-    </string-array>
-
-    <string-array name="color_spec_texts" translatable="false">
-        <item>@string/theme_spec_2021</item>
-        <item>@string/theme_spec_2025</item>
-    </string-array>
-
     <string-array name="update_channel_texts" translatable="false">
         <item>@string/update_channel_stable</item>
         <item>@string/update_channel_bate</item>
@@ -128,11 +32,4 @@
         <item>CHANNEL_NIGHTLY</item>
     </string-array>
 
-    <string-array name="theme_color_source_values" translatable="false">
-        <item>SYSTEM_SEED</item><item>FIXED</item><item>SYSTEM_DIRECT</item><item>WALLPAPER</item>
-    </string-array>
-    <string-array name="theme_color_source_texts" translatable="false">
-        <item>@string/theme_source_system_seed</item><item>@string/theme_source_fixed</item>
-        <item>@string/theme_source_system_direct</item><item>@string/theme_source_wallpaper</item>
-    </string-array>
 </resources>

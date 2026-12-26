@@ -22,20 +22,21 @@ package org.lsposed.manager.adapters;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Parcel;
-import android.view.MenuItem;
 
+import androidx.annotation.Nullable;
+
+import org.lsposed.lspd.models.Application;
 import org.lsposed.manager.ConfigManager;
-import org.lsposed.manager.R;
 
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class AppHelper {
@@ -92,29 +93,6 @@ public class AppHelper {
         return intent;
     }
 
-    public static boolean onOptionsItemSelected(MenuItem item, SharedPreferences preferences) {
-        int itemId = item.getItemId();
-        int i = preferences.getInt("list_sort", 0);
-        if (itemId == R.id.item_sort_by_name) {
-            i = (i % 2 == 0) ? 0 : 1;
-        } else if (itemId == R.id.item_sort_by_package_name) {
-            i = (i % 2 == 0) ? 2 : 3;
-        } else if (itemId == R.id.item_sort_by_install_time) {
-            i = (i % 2 == 0) ? 4 : 5;
-        } else if (itemId == R.id.item_sort_by_update_time) {
-            i = (i % 2 == 0) ? 6 : 7;
-        } else if (itemId == R.id.reverse) {
-            if (i % 2 == 0) i++;
-            else i--;
-        } else {
-            return false;
-        }
-        preferences.edit().putInt("list_sort", i).apply();
-        if (item.isCheckable())
-            item.setChecked(!item.isChecked());
-        return true;
-    }
-
     public static Comparator<PackageInfo> getAppListComparator(int sort, PackageManager pm) {
         ApplicationInfo.DisplayNameComparator displayNameComparator = new ApplicationInfo.DisplayNameComparator(pm);
         return switch (sort) {
@@ -165,5 +143,30 @@ public class AppHelper {
     public static CharSequence getAppLabel(PackageInfo info, PackageManager pm) {
         if (info == null || info.applicationInfo == null) return null;
         return appLabel.computeIfAbsent(info, i -> i.applicationInfo.loadLabel(pm));
+    }
+
+    public static class ApplicationWithEquals extends Application {
+        public ApplicationWithEquals(String packageName, int userId) {
+            this.packageName = packageName;
+            this.userId = userId;
+        }
+
+        public ApplicationWithEquals(Application application) {
+            packageName = application.packageName;
+            userId = application.userId;
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof Application)) {
+                return false;
+            }
+            return packageName.equals(((Application) obj).packageName) && userId == ((Application) obj).userId;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(packageName, userId);
+        }
     }
 }

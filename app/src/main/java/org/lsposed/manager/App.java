@@ -39,8 +39,6 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AppCompatDelegate;
-import androidx.preference.PreferenceManager;
 
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
 import org.lsposed.manager.adapters.AppHelper;
@@ -48,12 +46,12 @@ import org.lsposed.manager.receivers.LSPManagerServiceHolder;
 import org.lsposed.manager.repo.RepoLoader;
 import org.lsposed.manager.util.CloudflareDNS;
 import org.lsposed.manager.util.ModuleUtil;
-import org.lsposed.manager.util.ThemeUtil;
 import org.lsposed.manager.util.UpdateUtil;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
@@ -65,8 +63,6 @@ import java.util.concurrent.FutureTask;
 import okhttp3.Cache;
 import okhttp3.OkHttpClient;
 import okhttp3.logging.HttpLoggingInterceptor;
-import rikka.core.os.FileUtils;
-import rikka.material.app.LocaleDelegate;
 
 public class App extends Application {
     public static final int PER_USER_RANGE = 100000;
@@ -74,14 +70,17 @@ public class App extends Application {
     public static final FutureTask<String> HTML_TEMPLATE_DARK = new FutureTask<>(() -> readWebviewHTML("template_dark.html"));
 
     private static String readWebviewHTML(String name) {
-        try {
-            var input = App.getInstance().getAssets().open("webview/" + name);
-            var result = new ByteArrayOutputStream(1024);
-            FileUtils.copy(input, result);
+        try (InputStream input = App.getInstance().getAssets().open("webview/" + name);
+             ByteArrayOutputStream result = new ByteArrayOutputStream(1024)) {
+            byte[] buffer = new byte[4096];
+            int length;
+            while ((length = input.read(buffer)) != -1) {
+                result.write(buffer, 0, length);
+            }
             return result.toString(StandardCharsets.UTF_8.name());
         } catch (IOException e) {
             Log.e(App.TAG, "read webview HTML", e);
-            return "<html dir\"@dir@\"><body>@body@</body></html>";
+            return "<html dir=\"@dir@\"><body>@body@</body></html>";
         }
     }
 
@@ -93,9 +92,8 @@ public class App extends Application {
             if (App.getInstance() == null || App.getExecutorService() == null) return true;
             // Only kick off the two loaders the UI subscribes to. The scope-wide
             // app list, the label preheat and the denylist probe moved out of the
-            // startup path: ScopeAdapter.refresh() loads them on demand when a
-            // scope page is actually entered, instead of racing the first frame
-            // with a full package enumeration.
+            // startup path so they load on demand when a scope page is entered,
+            // instead of racing the first frame with a full package enumeration.
             App.getExecutorService().submit(() -> {
                 ModuleUtil.getInstance();
                 RepoLoader.getInstance();
@@ -111,6 +109,7 @@ public class App extends Application {
     private static final String ACTION_USER_REMOVED = "android.intent.action.USER_REMOVED";
     private static final String ACTION_USER_INFO_CHANGED = "android.intent.action.USER_INFO_CHANGED";
     private static final String EXTRA_REMOVED_FOR_ALL_USERS = "android.intent.extra.REMOVED_FOR_ALL_USERS";
+    private static final Locale SYSTEM_LOCALE = Locale.getDefault();
     private static App instance = null;
     private static OkHttpClient okHttpClient;
     private static Cache okHttpCache;
@@ -182,8 +181,8 @@ public class App extends Application {
         instance = this;
 
         setCrashReport();
-        pref = PreferenceManager.getDefaultSharedPreferences(this);
-        org.lsposed.manager.theme.ThemePreferences.migrate(pref);
+        pref = getSharedPreferences(getPackageName() + "_preferences", MODE_PRIVATE);
+        org.lsposed.manager.ui.compose.theme.AppThemeManager.init(pref);
         if (!pref.contains("doh")) {
             var name = "private_dns_mode";
             if ("hostname".equals(Settings.Global.getString(getContentResolver(), name))) {
@@ -192,11 +191,11 @@ public class App extends Application {
                 pref.edit().putBoolean("doh", true).apply();
             }
         }
-        AppCompatDelegate.setDefaultNightMode(ThemeUtil.getDarkTheme());
-        LocaleDelegate.setDefaultLocale(getLocale());
+        var locale = getLocale();
+        Locale.setDefault(locale);
         var res = getResources();
         var config = res.getConfiguration();
-        config.setLocale(LocaleDelegate.getDefaultLocale());
+        config.setLocale(locale);
         //noinspection deprecation
         res.updateConfiguration(config, res.getDisplayMetrics());
 
@@ -254,7 +253,7 @@ public class App extends Application {
 
     public static Locale getLocale(String tag) {
         if (TextUtils.isEmpty(tag) || "SYSTEM".equals(tag)) {
-            return LocaleDelegate.getSystemLocale();
+            return SYSTEM_LOCALE;
         }
         return Locale.forLanguageTag(tag);
     }
