@@ -72,13 +72,10 @@ namespace {
 /**
  * A fixed path the daemon writes the real location into, because there is nothing to list.
  *
- * /data/misc belongs to the system uid with mode 0771, so only root and the daemon can create
- * entries in it, and this file is mode 0600. That combination is deliberate: a process running as
- * an application cannot read it, so an application cannot learn the directory the index lives in
- * and therefore cannot ask whether it is being hooked. The companion is the only reader, and it
- * runs as root.
+ * Stored under /data/adb/lspd (inside /data/adb with mode 0700 root:root) and mode 0600, so no
+ * application process can stat or read it. The companion is the only reader, and it runs as root.
  */
-constexpr auto kPointerPath = "/data/misc/lspd.hyos";
+constexpr auto kPointerPath = "/data/adb/lspd/hyos_pointer";
 
 /// The prefix of the single line the pointer file carries.
 constexpr std::string_view kPointerKey = "misc=";

@@ -5,9 +5,23 @@
 #include <core/native_api.h>
 #include <elf/elf_image.h>
 #include <elf/symbol_cache.h>
+#include <fcntl.h>
 #include <jni/jni_bridge.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/system_properties.h>
+#include <sys/time.h>
 #include <unistd.h>
+
+#include <cerrno>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "api/zygisk.h"
 
@@ -16,6 +30,231 @@
 using namespace std::literals::string_view_literals;
 
 namespace lspd::native::module {
+
+namespace {
+
+// 仅由 root 权限的 daemon 写入、Zygisk 伴生进程读取的作用域快照路径，位于 0700 的 /data/adb 下。
+constexpr auto kActiveScopePath = "/data/adb/lspd/config/active_scope";
+constexpr auto kBootIdPath = "/proc/sys/kernel/random/boot_id";
+constexpr std::string_view kScopeMagic = "lspd-scope 1";
+constexpr std::string_view kBootIdPrefix = "boot_id=";
+constexpr std::string_view kManagerUidPrefix = "manager_uid=";
+constexpr uint32_t kMaxProcessNameLength = 4096;
+constexpr size_t kMaxScopeFileBytes = 4u << 20;
+constexpr time_t kCompanionTimeoutSeconds = 2;
+
+struct ScopeQueryHeader {
+    uint32_t uid;
+    uint32_t name_len;
+};
+
+bool SetSocketTimeout(int fd, time_t seconds) {
+    timeval tv{.tv_sec = seconds, .tv_usec = 0};
+    return setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0 &&
+           setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) == 0;
+}
+
+bool RecvAll(int fd, void *buffer, size_t length) {
+    auto *out = static_cast<char *>(buffer);
+    size_t received = 0;
+    while (received < length) {
+        const ssize_t n = recv(fd, out + received, length - received, 0);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        received += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+bool SendAll(int fd, const void *buffer, size_t length) {
+    const auto *in = static_cast<const char *>(buffer);
+    size_t sent = 0;
+    while (sent < length) {
+        const ssize_t n = send(fd, in + sent, length - sent, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+bool ReadSmallFile(const char *path, std::string &out) {
+    out.clear();
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    char buf[4096];
+    while (true) {
+        const ssize_t n = read(fd, buf, sizeof(buf));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            close(fd);
+            out.clear();
+            return false;
+        }
+        if (n == 0) break;
+        if (out.size() + static_cast<size_t>(n) > kMaxScopeFileBytes) {
+            close(fd);
+            out.clear();
+            return false;
+        }
+        out.append(buf, static_cast<size_t>(n));
+    }
+    close(fd);
+    return true;
+}
+
+std::string_view TrimLine(std::string_view line) {
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
+        line.remove_suffix(1);
+    }
+    return line;
+}
+
+const std::string &GetCurrentBootId() {
+    static const std::string boot_id = [] {
+        std::string content;
+        if (!ReadSmallFile(kBootIdPath, content)) return std::string{};
+        const auto nl = content.find('\n');
+        return std::string(TrimLine(std::string_view(content).substr(0, nl)));
+    }();
+    return boot_id;
+}
+
+struct ScopeCache {
+    std::mutex mutex;
+    bool loaded = false;
+    bool valid = false;
+    ino_t ino = 0;
+    off_t size = 0;
+    time_t mtime_sec = 0;
+    long mtime_nsec = 0;
+    int32_t manager_uid = -1;
+    std::unordered_map<uint32_t, std::unordered_set<std::string>> scopes_by_uid;
+
+    bool ReloadLocked(const struct stat &st) {
+        loaded = true;
+        valid = false;
+        ino = st.st_ino;
+        size = st.st_size;
+        mtime_sec = st.st_mtim.tv_sec;
+        mtime_nsec = st.st_mtim.tv_nsec;
+        manager_uid = -1;
+        scopes_by_uid.clear();
+
+        std::string content;
+        if (!ReadSmallFile(kActiveScopePath, content)) return false;
+
+        size_t pos = 0;
+        auto next_line = [&](std::string_view &out) -> bool {
+            if (pos >= content.size()) return false;
+            const auto end = content.find('\n', pos);
+            const auto len = end == std::string::npos ? content.size() - pos : end - pos;
+            out = TrimLine(std::string_view(content).substr(pos, len));
+            pos = end == std::string::npos ? content.size() : end + 1;
+            return true;
+        };
+
+        std::string_view header;
+        if (!next_line(header) || header != kScopeMagic) return false;
+
+        std::string_view boot_line;
+        if (!next_line(boot_line) || boot_line.rfind(kBootIdPrefix, 0) != 0) return false;
+        const auto &current_boot_id = GetCurrentBootId();
+        if (current_boot_id.empty() ||
+            boot_line.substr(kBootIdPrefix.size()) != current_boot_id) {
+            return false;
+        }
+
+        std::string_view manager_line;
+        if (!next_line(manager_line) || manager_line.rfind(kManagerUidPrefix, 0) != 0) {
+            return false;
+        }
+        {
+            std::string uid_str(manager_line.substr(kManagerUidPrefix.size()));
+            char *end = nullptr;
+            const long parsed = std::strtol(uid_str.c_str(), &end, 10);
+            if (!end || *end != '\0') return false;
+            manager_uid = static_cast<int32_t>(parsed);
+        }
+
+        std::string_view entry;
+        while (next_line(entry)) {
+            if (entry.empty()) continue;
+            const auto tab = entry.find('\t');
+            if (tab == std::string_view::npos || tab == 0 || tab + 1 >= entry.size()) continue;
+            std::string uid_str(entry.substr(0, tab));
+            char *end = nullptr;
+            const unsigned long uid = std::strtoul(uid_str.c_str(), &end, 10);
+            if (!end || *end != '\0') continue;
+            scopes_by_uid[static_cast<uint32_t>(uid)].emplace(entry.substr(tab + 1));
+        }
+
+        valid = true;
+        return true;
+    }
+
+    bool ShouldInject(uint32_t uid, const std::string &process_name) {
+        std::lock_guard<std::mutex> lock(mutex);
+        struct stat st{};
+        if (stat(kActiveScopePath, &st) != 0 || !S_ISREG(st.st_mode)) {
+            // 快照尚未就绪（例如早期启动或 daemon 重启中）时放行，回退到 BridgeService 判断。
+            loaded = false;
+            valid = false;
+            return true;
+        }
+        if (!loaded || st.st_ino != ino || st.st_size != size ||
+            st.st_mtim.tv_sec != mtime_sec || st.st_mtim.tv_nsec != mtime_nsec) {
+            ReloadLocked(st);
+        }
+        if (!valid) return true;
+        if (manager_uid >= 0 && uid == static_cast<uint32_t>(manager_uid)) return true;
+        const auto it = scopes_by_uid.find(uid);
+        if (it == scopes_by_uid.end()) return false;
+        return it->second.find(process_name) != it->second.end();
+    }
+};
+
+ScopeCache &GetScopeCache() {
+    static ScopeCache cache;
+    return cache;
+}
+
+bool QueryCompanionScope(zygisk::Api *api, uid_t uid, std::string_view process_name) {
+    if (!api || process_name.empty() || process_name.size() > kMaxProcessNameLength) {
+        return true;
+    }
+    const int fd = api->connectCompanion();
+    if (fd < 0) return true;
+
+    SetSocketTimeout(fd, kCompanionTimeoutSeconds);
+    const ScopeQueryHeader header{
+        .uid = static_cast<uint32_t>(uid),
+        .name_len = static_cast<uint32_t>(process_name.size()),
+    };
+    uint8_t decision = 1;
+    const bool ok = SendAll(fd, &header, sizeof(header)) &&
+                    SendAll(fd, process_name.data(), process_name.size()) &&
+                    RecvAll(fd, &decision, sizeof(decision));
+    close(fd);
+    return ok ? (decision != 0) : true;
+}
+
+}  // namespace
+
+void ScopeCompanionHandler(int client_fd) {
+    SetSocketTimeout(client_fd, kCompanionTimeoutSeconds);
+    ScopeQueryHeader header{};
+    if (!RecvAll(client_fd, &header, sizeof(header)) || header.name_len == 0 ||
+        header.name_len > kMaxProcessNameLength) {
+        return;
+    }
+    std::string process_name(header.name_len, '\0');
+    if (!RecvAll(client_fd, process_name.data(), header.name_len)) {
+        return;
+    }
+    const uint8_t decision = GetScopeCache().ShouldInject(header.uid, process_name) ? 1 : 0;
+    SendAll(client_fd, &decision, sizeof(decision));
+}
 
 // --- Process UID Constants ---
 // Values used to identify special Android processes to avoid injection.
@@ -264,8 +503,6 @@ void LspdModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
         }
     }
 
-    IPCBridge::GetInstance().Initialize(env_);
-
     // --- Injection Decision Logic ---
     // Determine if the current process is a valid target for injection.
     lsplant::JUTFString nice_name_str(env_, args->nice_name);
@@ -292,6 +529,14 @@ void LspdModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
         return;
     }
 
+    // 在降权前向 root 伴生进程查询当前进程是否处于作用域内，非作用域应用直接跳过，
+    // 避免在 postAppSpecialize 中触发任何 Binder 通信或 JNI 全局引用残留。
+    if (!is_manager_app_ && !QueryCompanionScope(api_, args->uid, nice_name_str.get())) {
+        LOGV("Skipping injection for '{}' (UID: {}): not in scope.", nice_name_str.get(),
+             args->uid);
+        return;
+    }
+
     // If we passed all checks, mark this process for injection.
     should_inject_ = true;
     LOGV("Process '{}' (UID: {}) is marked for injection.", nice_name_str.get(), args->uid);
@@ -312,9 +557,11 @@ void LspdModule::postAppSpecialize(const zygisk::AppSpecializeArgs *args) {
     LOGD("Attempting injection into '{}'.", nice_name_str.get());
 
     auto &ipc_bridge = IPCBridge::GetInstance();
+    ipc_bridge.Initialize(env_);
     auto binder = ipc_bridge.RequestAppBinder(env_, args->nice_name);
     if (!binder) {
         LOGD("No IPC binder obtained for '{}'. Skipping injection.", nice_name_str.get());
+        ipc_bridge.Release(env_);
         SetAllowUnload(true);
         return;
     }
@@ -323,6 +570,7 @@ void LspdModule::postAppSpecialize(const zygisk::AppSpecializeArgs *args) {
     auto [dex_fd, dex_size] = ipc_bridge.FetchFrameworkDex(env_, binder.get());
     if (dex_fd < 0) {
         LOGE("Failed to fetch framework DEX for '{}'.", nice_name_str.get());
+        ipc_bridge.Release(env_);
         SetAllowUnload(true);
         return;
     }
@@ -403,6 +651,7 @@ void LspdModule::postServerSpecialize(const zygisk::ServerSpecializeArgs *args) 
     auto system_binder = ipc_bridge.RequestSystemServerBinder(env_);
     if (!system_binder) {
         LOGE("Failed to get system server IPC binder. Aborting injection.");
+        ipc_bridge.Release(env_);
         SetAllowUnload(true);  // Allow unload on failure.
         return;
     }
@@ -417,6 +666,7 @@ void LspdModule::postServerSpecialize(const zygisk::ServerSpecializeArgs *args) 
     auto [dex_fd, dex_size] = ipc_bridge.FetchFrameworkDex(env_, effective_binder);
     if (dex_fd < 0) {
         LOGE("Failed to fetch framework DEX for system_server.");
+        ipc_bridge.Release(env_);
         SetAllowUnload(true);
         return;
     }
@@ -469,3 +719,4 @@ void LspdModule::SetAllowUnload(bool unload) {
 // Zygisk Module Registration
 // =========================================================================================
 REGISTER_ZYGISK_MODULE(lspd::native::module::LspdModule);
+REGISTER_ZYGISK_COMPANION(lspd::native::module::ScopeCompanionHandler);

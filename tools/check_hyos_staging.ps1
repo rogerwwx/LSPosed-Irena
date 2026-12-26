@@ -58,6 +58,8 @@ import java.util.*;
 public class Os {
     public static final Map<String, Integer> modes = new HashMap<>();
     public static String failPath;
+    public static int geteuid() { return 0; }
+    public static void seteuid(int euid) throws ErrnoException {}
     public static void chmod(String path, int mode) throws ErrnoException {
         if (path.equals(failPath)) throw new ErrnoException("chmod", 13);
         modes.put(path, mode);

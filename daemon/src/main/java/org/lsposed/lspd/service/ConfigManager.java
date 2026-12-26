@@ -97,7 +97,7 @@ public class ConfigManager {
     private boolean enableStatusNotification = true;
     private Path miscPath = null;
 
-    private int managerUid = -1;
+    private volatile int managerUid = -1;
 
     private final Handler cacheHandler;
 
@@ -304,7 +304,9 @@ public class ConfigManager {
         try {
             var perms = PosixFilePermissions.fromString("rwx--x--x");
             Files.createDirectories(miscPath, PosixFilePermissions.asFileAttribute(perms));
-            walkFileTree(miscPath, f -> SELinux.setFileContext(f.toString(), "u:object_r:lsposed_file:s0"));
+            // 仅对 misc 根目录与 XSharedPreferences 子树设置系统原生 media_rw_data_file 标签，
+            // 跳过 HyosRuntime 管理的 hyos/libhyos（使用 system_file）。
+            labelPrefsTree(miscPath);
         } catch (IOException e) {
             Log.e(TAG, Log.getStackTraceString(e));
         }
@@ -312,6 +314,29 @@ public class ConfigManager {
         updateManager(false);
 
         cacheHandler.post(this::getPreloadDex);
+    }
+
+    private void labelPrefsTree(Path rootDir) throws IOException {
+        if (Files.notExists(rootDir)) return;
+        Files.walkFileTree(rootDir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                if (!dir.equals(rootDir) && dir.getParent() != null && dir.getParent().equals(rootDir)) {
+                    String name = dir.getFileName().toString();
+                    if ("hyos".equals(name) || "libhyos".equals(name)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                }
+                SELinux.setFileContext(dir.toString(), "u:object_r:media_rw_data_file:s0");
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                SELinux.setFileContext(file.toString(), "u:object_r:media_rw_data_file:s0");
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     public synchronized void updateManager(boolean uninstalled) {
@@ -328,6 +353,13 @@ public class ConfigManager {
                 Log.i(TAG, "manager is not installed");
             }
         } catch (RemoteException ignored) {
+        }
+        boolean scopeReady;
+        synchronized (cacheHandler) {
+            scopeReady = lastScopeCacheTime != 0;
+        }
+        if (scopeReady) {
+            ConfigFileManager.writeActiveScope(managerUid, cachedScope.keySet());
         }
     }
 
@@ -697,6 +729,7 @@ public class ConfigManager {
         });
         cachedModule.clear();
         cachedScope.clear();
+        ConfigFileManager.clearActiveScope();
     }
 
     private synchronized void cacheModules() {
@@ -919,6 +952,7 @@ public class ConfigManager {
             Log.d(TAG, ps.processName + "/" + ps.uid);
             modules.forEach(module -> Log.d(TAG, "\t" + module.packageName));
         });
+        ConfigFileManager.writeActiveScope(managerUid, cachedScope.keySet());
         // A HyperOS Rust Runtime process learns its module set from the files this publishes rather
         // than from the daemon's binder, which it does not have. Published right after the scope
         // swap, so a HyperOS process forked a moment from now sees the configuration the daemon is
@@ -1307,8 +1341,13 @@ public class ConfigManager {
         if (module != null && module.appId == uid % PER_USER_RANGE) {
             try {
                 var perms = PosixFilePermissions.fromString("rwx--x--x");
+                var prefsParent = path.getParent();
                 Files.createDirectories(path, PosixFilePermissions.asFileAttribute(perms));
+                if (prefsParent != null) {
+                    SELinux.setFileContext(prefsParent.toString(), "u:object_r:media_rw_data_file:s0");
+                }
                 walkFileTree(path, p -> {
+                    SELinux.setFileContext(p.toString(), "u:object_r:media_rw_data_file:s0");
                     try {
                         Os.chown(p.toString(), uid, uid);
                     } catch (ErrnoException e) {

@@ -162,7 +162,7 @@ if [ "$API" -ge 34 ]; then
 fi
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-set_perm_recursive "$MODPATH/bin" 0 2000 0755 0755 u:object_r:lsposed_file:s0
+set_perm_recursive "$MODPATH/bin" 0 2000 0755 0755 u:object_r:system_file:s0
 if [ "$API" -ge 34 ]; then
   for WRAPPER in "$MODPATH/bin/dex2oat32" "$MODPATH/bin/dex2oat64"; do
     if [ -f "$WRAPPER" ]; then

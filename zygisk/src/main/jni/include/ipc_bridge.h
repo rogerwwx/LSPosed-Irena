@@ -4,6 +4,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <tuple>
 
 // This module is a client of the 'native' library.
@@ -37,6 +38,12 @@ public:
      * @param env A valid JNI environment pointer.
      */
     void Initialize(JNIEnv *env);
+
+    /**
+     * @brief Releases cached JNI global references when aborting injection.
+     * @param env A valid JNI environment pointer.
+     */
+    void Release(JNIEnv *env);
 
     /**
      * @brief Requests an application-specific Binder from the host service.
@@ -120,6 +127,10 @@ private:
     // Private constructor for singleton.
     IPCBridge() = default;
 
+    // Queries servicemanager directly via BpBinder(0) to avoid Android 15+
+    // BackendUnifiedServiceManager caching warnings when maxThreads == 0.
+    lsplant::ScopedLocalRef<jobject> GetServiceRaw(JNIEnv *env, std::string_view service_name);
+
     bool initialized_ = false;
 
     // --- Cached JNI References ---
@@ -128,6 +139,10 @@ private:
     // android.os.ServiceManager
     jclass service_manager_class_ = nullptr;
     jmethodID get_service_method_ = nullptr;
+
+    // com.android.internal.os.BinderInternal (optional; used for raw BpBinder(0) lookup)
+    jclass binder_internal_class_ = nullptr;
+    jmethodID get_context_object_method_ = nullptr;
 
     // android.os.IBinder
     jmethodID transact_method_ = nullptr;
@@ -140,6 +155,7 @@ private:
     jclass parcel_class_ = nullptr;
     jmethodID obtain_method_ = nullptr;
     jmethodID recycle_method_ = nullptr;
+    jmethodID write_interface_token_method_ = nullptr;
     jmethodID write_int_method_ = nullptr;
     jmethodID write_string_method_ = nullptr;
     jmethodID write_strong_binder_method_ = nullptr;

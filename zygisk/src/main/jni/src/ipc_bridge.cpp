@@ -1,5 +1,6 @@
 #include "ipc_bridge.h"
 
+#include <android/api-level.h>
 #include <elf/elf_image.h>
 #include <elf/symbol_cache.h>
 #include <unistd.h>
@@ -86,6 +87,10 @@ private:
 constexpr auto kBridgeServiceName = "activity"sv;
 // A different rendezvous point used only by the system_server.
 constexpr auto kSystemServerBridgeServiceName = "serial"sv;
+// Direct AIDL interface descriptor and getService transaction code (FIRST_CALL_TRANSACTION)
+// for talking to servicemanager via BpBinder(0) without touching BackendUnifiedServiceManager.
+constexpr auto kServiceManagerDescriptor = "android.os.IServiceManager"sv;
+constexpr jint kGetServiceTransactionCode = 1;
 
 // Transaction codes for specific actions. Neither side writes an interface
 // token, so no descriptor string ever appears in the parcel. The bridge code
@@ -161,19 +166,41 @@ void IPCBridge::Initialize(JNIEnv *env) {
         env, service_manager_class_, "getService", "(Ljava/lang/String;)Landroid/os/IBinder;");
     if (!get_service_method_) {
         LOGE("IPCBridge: ServiceManager.getService method not found!");
+        Release(env);
         return;
+    }
+
+    // BinderInternal (optional: used on Android 11+ to query servicemanager directly)
+    auto bi_class =
+        lsplant::ScopedLocalRef(env, env->FindClass("com/android/internal/os/BinderInternal"));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    if (bi_class) {
+        auto ctx_mid = env->GetStaticMethodID(bi_class.get(), "getContextObject",
+                                              "()Landroid/os/IBinder;");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            ctx_mid = nullptr;
+        }
+        if (ctx_mid) {
+            binder_internal_class_ = (jclass)env->NewGlobalRef(bi_class.get());
+            get_context_object_method_ = ctx_mid;
+        }
     }
 
     // IBinder
     auto ibinder_class = lsplant::ScopedLocalRef(env, env->FindClass("android/os/IBinder"));
     if (!ibinder_class) {
         LOGE("IPCBridge: IBinder class not found!");
+        Release(env);
         return;
     }
     transact_method_ = lsplant::JNI_GetMethodID(env, ibinder_class.get(), "transact",
                                                 "(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z");
     if (!transact_method_) {
         LOGE("IPCBridge: IBinder.transact method not found!");
+        Release(env);
         return;
     }
 
@@ -181,12 +208,14 @@ void IPCBridge::Initialize(JNIEnv *env) {
     auto binder_class = lsplant::ScopedLocalRef(env, env->FindClass("android/os/Binder"));
     if (!binder_class) {
         LOGE("IPCBridge: Binder class not found!");
+        Release(env);
         return;
     }
     binder_class_ = (jclass)env->NewGlobalRef(binder_class.get());
     binder_ctor_ = lsplant::JNI_GetMethodID(env, binder_class_, "<init>", "()V");
     if (!binder_ctor_) {
         LOGE("IPCBridge: Binder constructor not found!");
+        Release(env);
         return;
     }
 
@@ -194,12 +223,15 @@ void IPCBridge::Initialize(JNIEnv *env) {
     auto parcel_class = lsplant::ScopedLocalRef(env, env->FindClass("android/os/Parcel"));
     if (!parcel_class) {
         LOGE("IPCBridge: Parcel class not found!");
+        Release(env);
         return;
     }
     parcel_class_ = (jclass)env->NewGlobalRef(parcel_class.get());
     obtain_method_ =
         lsplant::JNI_GetStaticMethodID(env, parcel_class_, "obtain", "()Landroid/os/Parcel;");
     recycle_method_ = lsplant::JNI_GetMethodID(env, parcel_class_, "recycle", "()V");
+    write_interface_token_method_ = lsplant::JNI_GetMethodID(
+        env, parcel_class_, "writeInterfaceToken", "(Ljava/lang/String;)V");
     write_int_method_ = lsplant::JNI_GetMethodID(env, parcel_class_, "writeInt", "(I)V");
     write_string_method_ =
         lsplant::JNI_GetMethodID(env, parcel_class_, "writeString", "(Ljava/lang/String;)V");
@@ -220,17 +252,120 @@ void IPCBridge::Initialize(JNIEnv *env) {
         lsplant::ScopedLocalRef(env, env->FindClass("android/os/ParcelFileDescriptor"));
     if (!pfd_class) {
         LOGE("IPCBridge: ParcelFileDescriptor class not found!");
+        Release(env);
         return;
     }
     parcel_fd_class_ = (jclass)env->NewGlobalRef(pfd_class.get());
     detach_fd_method_ = lsplant::JNI_GetMethodID(env, parcel_fd_class_, "detachFd", "()I");
     if (!detach_fd_method_) {
         LOGE("IPCBridge: ParcelFileDescriptor.detachFd method not found!");
+        Release(env);
         return;
     }
 
     LOGV("IPCBridge initialized successfully.");
     initialized_ = true;
+}
+
+void IPCBridge::Release(JNIEnv *env) {
+    if (env) {
+        auto delete_ref = [env](jclass &ref) {
+            if (ref) {
+                env->DeleteGlobalRef(ref);
+                ref = nullptr;
+            }
+        };
+        delete_ref(service_manager_class_);
+        delete_ref(binder_internal_class_);
+        delete_ref(binder_class_);
+        delete_ref(parcel_class_);
+        delete_ref(parcel_fd_class_);
+    } else {
+        service_manager_class_ = nullptr;
+        binder_internal_class_ = nullptr;
+        binder_class_ = nullptr;
+        parcel_class_ = nullptr;
+        parcel_fd_class_ = nullptr;
+    }
+    get_service_method_ = nullptr;
+    get_context_object_method_ = nullptr;
+    transact_method_ = nullptr;
+    binder_ctor_ = nullptr;
+    obtain_method_ = nullptr;
+    recycle_method_ = nullptr;
+    write_interface_token_method_ = nullptr;
+    write_int_method_ = nullptr;
+    write_string_method_ = nullptr;
+    write_strong_binder_method_ = nullptr;
+    read_exception_method_ = nullptr;
+    read_strong_binder_method_ = nullptr;
+    read_file_descriptor_method_ = nullptr;
+    read_int_method_ = nullptr;
+    read_long_method_ = nullptr;
+    read_string_method_ = nullptr;
+    detach_fd_method_ = nullptr;
+    initialized_ = false;
+}
+
+lsplant::ScopedLocalRef<jobject> IPCBridge::GetServiceRaw(JNIEnv *env,
+                                                          std::string_view service_name) {
+    // 仅在 Android 11+ (AIDL IServiceManager) 上直连 BpBinder(0)，绕过 Android 15+ 的
+    // BackendUnifiedServiceManager 缓存逻辑，避免线程数为 0 时在目标进程 logcat 留下告警。
+    if (android_get_device_api_level() < 30 || !binder_internal_class_ ||
+        !get_context_object_method_ || !write_interface_token_method_) {
+        return {env, nullptr};
+    }
+
+    auto context_obj = lsplant::ScopedLocalRef(
+        env, env->CallStaticObjectMethod(binder_internal_class_, get_context_object_method_));
+    if (env->ExceptionCheck() || !context_obj) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+
+    ParcelWrapper parcels(env, this);
+    if (env->ExceptionCheck() || !parcels.data || !parcels.reply) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+
+    std::string descriptor_str(kServiceManagerDescriptor);
+    std::string name_str(service_name);
+    auto descriptor_jstr = lsplant::ScopedLocalRef(env, env->NewStringUTF(descriptor_str.c_str()));
+    auto name_jstr = lsplant::ScopedLocalRef(env, env->NewStringUTF(name_str.c_str()));
+    if (env->ExceptionCheck() || !descriptor_jstr || !name_jstr) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+
+    env->CallVoidMethod(parcels.data.get(), write_interface_token_method_, descriptor_jstr.get());
+    env->CallVoidMethod(parcels.data.get(), write_string_method_, name_jstr.get());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+
+    jboolean success =
+        env->CallBooleanMethod(context_obj.get(), transact_method_, kGetServiceTransactionCode,
+                               parcels.data.get(), parcels.reply.get(), 0);
+    if (env->ExceptionCheck() || !success) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+
+    env->CallVoidMethod(parcels.reply.get(), read_exception_method_);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+
+    auto binder = lsplant::ScopedLocalRef(
+        env, env->CallObjectMethod(parcels.reply.get(), read_strong_binder_method_));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return {env, nullptr};
+    }
+    return binder;
 }
 
 lsplant::ScopedLocalRef<jobject> IPCBridge::RequestAppBinder(JNIEnv *env, jstring nice_name) {
@@ -239,10 +374,14 @@ lsplant::ScopedLocalRef<jobject> IPCBridge::RequestAppBinder(JNIEnv *env, jstrin
         return {env, nullptr};
     }
 
-    // Get the rendezvous service from the Android ServiceManager.
-    auto service_name = lsplant::ScopedLocalRef(env, env->NewStringUTF(kBridgeServiceName.data()));
-    auto bridge_service = lsplant::JNI_CallStaticObjectMethod(
-        env, service_manager_class_, get_service_method_, service_name.get());
+    // 优先直连 servicemanager 获取 activity，失败时再回退到 ServiceManager.getService。
+    auto bridge_service = GetServiceRaw(env, kBridgeServiceName);
+    if (!bridge_service) {
+        auto service_name =
+            lsplant::ScopedLocalRef(env, env->NewStringUTF(kBridgeServiceName.data()));
+        bridge_service = lsplant::JNI_CallStaticObjectMethod(
+            env, service_manager_class_, get_service_method_, service_name.get());
+    }
     if (!bridge_service) {
         LOGE("Could not get rendezvous service '{}'. Manager not available?",
              kBridgeServiceName.data());

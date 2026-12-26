@@ -22,7 +22,7 @@ public final class HyosStagingTest {
     private static final String PACKAGE = "test.module";
     private static final String ENTRY = "libentry.so";
     private static final String DEPENDENCY = "liblsplt.so";
-    private static final String LABEL = "u:object_r:lsposed_file:s0";
+    private static final String LABEL = "u:object_r:system_file:s0";
     private static final Method STAGE;
     private static Path root;
     private static int passed, failed;

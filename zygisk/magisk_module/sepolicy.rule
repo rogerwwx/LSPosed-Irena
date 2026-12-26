@@ -1,7 +1,6 @@
-type lsposed_file file_type
-typeattribute lsposed_file mlstrustedobject
-allow domain lsposed_file dir *
-allow domain lsposed_file file *
+allow system_server media_rw_data_file file open
+allow system_server media_rw_data_file file watch
+allow system_server media_rw_data_file dir watch
 allow dex2oat dex2oat_exec file execute_no_trans
 allow dex2oat system_linker_exec file execute_no_trans
 allow system_server apk_data_file file execute

@@ -210,7 +210,6 @@ public class Dex2OatService implements Runnable {
         Log.i(TAG, "Dex2oat wrapper daemon start");
         var sockPath = getSockPath();
         Log.d(TAG, "wrapper path: " + sockPath);
-        var lsposed_file = "u:object_r:lsposed_file:s0";
         var dex2oat_exec = "u:object_r:dex2oat_exec:s0";
         var system_file = "u:object_r:system_file:s0";
         SELinux.setFileContext(PRELOAD32, system_file);
@@ -221,8 +220,8 @@ public class Dex2OatService implements Runnable {
             SELinux.setFileContext(WRAPPER64, dex2oat_exec);
             setSockCreateContext("u:r:dex2oat:s0");
         } else {
-            SELinux.setFileContext(WRAPPER32, lsposed_file);
-            SELinux.setFileContext(WRAPPER64, lsposed_file);
+            SELinux.setFileContext(WRAPPER32, system_file);
+            SELinux.setFileContext(WRAPPER64, system_file);
             setSockCreateContext("u:r:installd:s0");
         }
         try (var server = new LocalServerSocket(sockPath)) {

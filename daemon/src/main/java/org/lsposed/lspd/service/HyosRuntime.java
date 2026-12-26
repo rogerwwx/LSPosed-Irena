@@ -71,12 +71,11 @@ public class HyosRuntime {
 
     /**
      * The pointer file the Zygisk Next companion reads to find the real directory, because there is
-     * nothing to list. It sits directly in /data/misc, which belongs to the system uid with mode
-     * 0771: nothing running as an application can create an entry there, and the file itself is
-     * mode 0600, so only root — which is what the companion runs as — can read it. An application
-     * therefore cannot learn where the index is, and so cannot ask whether it is being hooked.
+     * nothing to list. Stored under /data/adb/lspd (inside /data/adb with mode 0700 root:root) and
+     * mode 0600, so no application process can stat or read it.
      */
-    private static final String HYOS_POINTER_PATH = "/data/misc/lspd.hyos";
+    private static final String HYOS_POINTER_PATH = "/data/adb/lspd/hyos_pointer";
+    private static final String LEGACY_HYOS_POINTER_PATH = "/data/misc/lspd.hyos";
 
     /** The index directory inside the daemon's random directory, and its marker file. */
     private static final String HYOS_INDEX_DIR = "hyos";
@@ -320,7 +319,7 @@ public class HyosRuntime {
         } catch (ErrnoException e) {
             throw new IOException("Failed to chmod " + path, e);
         }
-        if (!SELinux.setFileContext(path.toString(), "u:object_r:lsposed_file:s0")) {
+        if (!SELinux.setFileContext(path.toString(), "u:object_r:system_file:s0")) {
             throw new IOException("Failed to label " + path);
         }
     }
@@ -430,14 +429,46 @@ public class HyosRuntime {
 
         // The daemon runs with a zero umask, so every mode here is set rather than inherited. The
         // directory is searchable but not listable, the way the rest of the staged tree is, and the
-        // label is what lets a process running as an application read it at all.
+        // system_file label lets application domains traverse, read, and dlopen without custom policy.
         chmod(dir.toString(), 0711);
-        setSelinuxContextRecursive(dir, "u:object_r:lsposed_file:s0");
+        setSelinuxContextRecursive(dir, "u:object_r:system_file:s0");
 
+        writePointerFile(miscPath);
+    }
+
+    private static void writePointerFile(Path miscPath) throws IOException {
         Path pointer = Path.of(HYOS_POINTER_PATH);
-        Files.writeString(pointer, "misc=" + miscPath + "\n", StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-        chmod(pointer.toString(), 0600);
+        Path tmpPointer = pointer.resolveSibling(pointer.getFileName() + ".tmp");
+        int prevEuid = Os.geteuid();
+        boolean elevated = false;
+        try {
+            if (prevEuid != 0) {
+                Os.seteuid(0);
+                elevated = true;
+            }
+            if (pointer.getParent() != null) {
+                Files.createDirectories(pointer.getParent());
+            }
+            Files.writeString(tmpPointer, "misc=" + miscPath + "\n", StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            chmod(tmpPointer.toString(), 0600);
+            Files.move(tmpPointer, pointer,
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.deleteIfExists(Path.of(LEGACY_HYOS_POINTER_PATH));
+        } catch (ErrnoException e) {
+            throw new IOException("Failed to elevate euid for " + pointer, e);
+        } finally {
+            try {
+                Files.deleteIfExists(tmpPointer);
+            } catch (IOException ignored) {
+            }
+            if (elevated) {
+                try {
+                    Os.seteuid(prevEuid);
+                } catch (ErrnoException ignored) {
+                }
+            }
+        }
     }
 
     private static void setSelinuxContextRecursive(Path dir, String context) {

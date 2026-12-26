@@ -21,6 +21,7 @@ MODDIR=${0%/*}
 
 rm -f "/data/local/tmp/daemon.apk"
 rm -f "/data/local/tmp/manager.apk"
+rm -f "/data/misc/lspd.hyos"
 cd "$MODDIR"
 
 unshare --propagation slave -m sh -c "$MODDIR/daemon $@&"

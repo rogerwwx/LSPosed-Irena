@@ -52,6 +52,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -62,12 +63,14 @@ import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +91,11 @@ public class ConfigFileManager {
     private static final Path lockPath = basePath.resolve("lock");
     private static final Path configDirPath = basePath.resolve("config");
     static final File dbPath = configDirPath.resolve("modules_config.db").toFile();
+    private static final Path activeScopePath = configDirPath.resolve("active_scope");
+    private static final Path activeScopeTmpPath = configDirPath.resolve("active_scope.tmp");
+    private static final Path bootIdPath = Paths.get("/proc/sys/kernel/random/boot_id");
+    private static final Object activeScopeLock = new Object();
+    private static volatile String cachedBootId = null;
     private static final Path logDirPath = basePath.resolve("log");
     private static final Path oldLogDirPath = basePath.resolve("log.old");
     private static final DateTimeFormatter formatter =
@@ -112,7 +120,7 @@ public class ConfigFileManager {
                     public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                         Path relative = path.relativize(dir);
                         if (relative.getNameCount() >= 2) {
-                            SELinux.setFileContext(dir.toString(), "u:object_r:lsposed_file:s0");
+                            SELinux.setFileContext(dir.toString(), "u:object_r:app_data_file:s0");
                         }
                         return FileVisitResult.CONTINUE;
                     }
@@ -120,7 +128,7 @@ public class ConfigFileManager {
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs){
                         Path relative = path.relativize(file);
                         if (relative.getNameCount() >= 2) {
-                            SELinux.setFileContext(file.toString(), "u:object_r:lsposed_file:s0");
+                            SELinux.setFileContext(file.toString(), "u:object_r:app_data_file:s0");
                         }
                         return FileVisitResult.CONTINUE;
                     }
@@ -583,7 +591,7 @@ public class ConfigFileManager {
         if (uid != -1) {
             if (path.toFile().mkdirs()) {
                 try {
-                    SELinux.setFileContext(path.toString(), "u:object_r:lsposed_file:s0");
+                    SELinux.setFileContext(path.toString(), "u:object_r:app_data_file:s0");
                     Os.chown(path.toString(), uid, uid);
                     Os.chmod(path.toString(), 493);
                 } catch (ErrnoException e) {
@@ -592,6 +600,92 @@ public class ConfigFileManager {
             }
         }
         return path;
+    }
+
+    private static String getBootId() {
+        String id = cachedBootId;
+        if (id != null) return id;
+        try {
+            id = Files.readString(bootIdPath, StandardCharsets.UTF_8).trim();
+            if (!id.isEmpty()) {
+                cachedBootId = id;
+                return id;
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Failed to read boot_id", e);
+        }
+        return null;
+    }
+
+    /**
+     * 原子写出当前生效的作用域快照，供 Zygisk root 伴生进程在应用降权前快速预过滤，
+     * 避免非作用域应用在 postAppSpecialize 阶段触发 Binder 通信。
+     */
+    static void writeActiveScope(int managerUid, Collection<ConfigManager.ProcessScope> scopes) {
+        String bootId = getBootId();
+        if (bootId == null) return;
+        StringBuilder sb = new StringBuilder();
+        sb.append("lspd-scope 1\n");
+        sb.append("boot_id=").append(bootId).append('\n');
+        sb.append("manager_uid=").append(managerUid).append('\n');
+        for (var scope : scopes) {
+            if (scope == null || scope.processName == null || scope.processName.isEmpty()) continue;
+            if (scope.processName.indexOf('\n') >= 0 || scope.processName.indexOf('\r') >= 0) continue;
+            sb.append(scope.uid).append('\t').append(scope.processName).append('\n');
+        }
+        synchronized (activeScopeLock) {
+            int prevEuid = Os.geteuid();
+            boolean elevated = false;
+            try {
+                if (prevEuid != 0) {
+                    Os.seteuid(0);
+                    elevated = true;
+                }
+                Files.createDirectories(configDirPath);
+                Files.writeString(activeScopeTmpPath, sb.toString(), StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                Os.chmod(activeScopeTmpPath.toString(), 0600);
+                Files.move(activeScopeTmpPath, activeScopePath,
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to publish active scope snapshot", t);
+                try {
+                    Files.deleteIfExists(activeScopeTmpPath);
+                } catch (IOException ignored) {
+                }
+            } finally {
+                if (elevated) {
+                    try {
+                        Os.seteuid(prevEuid);
+                    } catch (ErrnoException ignored) {
+                    }
+                }
+            }
+        }
+    }
+
+    /** 缓存失效时移除快照，使伴生进程自动放行并回退到 BridgeService 判断。 */
+    static void clearActiveScope() {
+        synchronized (activeScopeLock) {
+            int prevEuid = Os.geteuid();
+            boolean elevated = false;
+            try {
+                if (prevEuid != 0) {
+                    Os.seteuid(0);
+                    elevated = true;
+                }
+                Files.deleteIfExists(activeScopePath);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to clear active scope snapshot", t);
+            } finally {
+                if (elevated) {
+                    try {
+                        Os.seteuid(prevEuid);
+                    } catch (ErrnoException ignored) {
+                    }
+                }
+            }
+        }
     }
 
     private static class FileLocker {
