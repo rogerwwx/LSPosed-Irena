@@ -100,7 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.launch
-import okhttp3.Headers
+import okhttp3.Headers.Companion.toHeaders
 import okhttp3.Request
 import org.lsposed.manager.App
 import org.lsposed.manager.R
@@ -218,7 +218,7 @@ private fun interceptRepoWebRequest(
             .method(request.method, null)
         val requestHeaders = request.requestHeaders
         if (requestHeaders != null) {
-            reqBuilder.headers(Headers.of(requestHeaders))
+            reqBuilder.headers(requestHeaders.toHeaders())
         }
         val response = App.getOkHttpClient().newCall(reqBuilder.build()).execute()
         val body = response.body ?: run {
