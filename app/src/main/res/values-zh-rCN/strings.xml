@@ -273,6 +273,17 @@
 
     <!-- Compose Miuix 主题与外观 -->
     <string name="settings_ui_style">界面风格</string>
+    <string name="settings_ui_style_summary">在 Miuix 与 Material 3 Expressive 之间切换</string>
+    <string name="ui_mode_miuix">Miuix</string>
+    <string name="ui_mode_material">Material 3 Expressive</string>
+    <string name="settings_dark_mode">深浅模式</string>
+    <string name="settings_enable_monet">启用 Monet 动态取色</string>
+    <string name="settings_enable_monet_summary">根据系统壁纸或自定义强调色生成动态配色</string>
+    <string name="settings_dynamic_wallpaper_color">跟随系统壁纸取色</string>
+    <string name="settings_dynamic_wallpaper_color_summary">使用 Android 12+ 系统壁纸动态配色</string>
+    <string name="settings_monet_wallpaper_hint">当前跟随系统壁纸配色；选择下方自定义强调色后可调整调色板风格与色彩规范。</string>
+    <string name="accent_default_wallpaper">系统壁纸</string>
+    <string name="settings_group_interaction">显示与交互</string>
     <string name="settings_color_mode">色彩模式</string>
     <string name="color_mode_system">跟随系统</string>
     <string name="color_mode_light">浅色</string>

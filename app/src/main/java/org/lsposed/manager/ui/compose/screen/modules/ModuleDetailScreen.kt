@@ -27,33 +27,7 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Launch
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,16 +36,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,52 +48,19 @@ import org.lsposed.manager.ConfigManager
 import org.lsposed.manager.R
 import org.lsposed.manager.adapters.AppHelper
 import org.lsposed.manager.adapters.AppHelper.ApplicationWithEquals
-import org.lsposed.manager.ui.compose.components.AppIconImage
-import org.lsposed.manager.ui.compose.components.EmptyStateView
-import org.lsposed.manager.ui.compose.components.LSPosedConfirmDialog
-import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
-import org.lsposed.manager.ui.compose.components.MiuixSearchField
-import org.lsposed.manager.ui.compose.components.StatusBadge
-import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
+import org.lsposed.manager.ui.compose.components.AppSnackbarController
+import org.lsposed.manager.ui.compose.components.rememberAppSnackbarController
 import org.lsposed.manager.ui.compose.navigation.LocalActivityActions
 import org.lsposed.manager.ui.compose.navigation.LocalNavController
-import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
-import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
+import org.lsposed.manager.ui.compose.theme.UiMode
 import org.lsposed.manager.util.BackupUtils
 import org.lsposed.manager.util.ModuleUtil
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SnackbarDuration
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.SnackbarResult
-import top.yukonga.miuix.kmp.basic.TabRow
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Comparator
 
-private data class ScopeAppItem(
+internal data class ScopeAppItem(
     val packageInfo: PackageInfo,
     val applicationInfo: ApplicationInfo,
     val application: ApplicationWithEquals,
@@ -141,13 +74,13 @@ private data class ScopeAppItem(
     val isRecommended: Boolean,
 )
 
-private enum class ScopeSection {
+internal enum class ScopeSection {
     Checked,
     Recommended,
     Other,
 }
 
-private data class ScopeUiState(
+internal data class ScopeUiState(
     val isLoaded: Boolean = false,
     val isRefreshing: Boolean = false,
     val apps: List<ScopeAppItem> = emptyList(),
@@ -157,9 +90,91 @@ private data class ScopeUiState(
     val moduleEnabled: Boolean = false,
 )
 
+internal data class ModuleDetailTextBundle(
+    val topTitle: String,
+    val topSubtitle: String,
+    val selectedOnlyLabel: String,
+    val selectAllLabel: String,
+    val invertSelectionLabel: String,
+    val clearScopeLabel: String,
+    val clearScopeSummary: String,
+    val sectionCheckedTitle: String,
+    val sectionRecommendedTitle: String,
+    val sectionOtherTitle: String,
+    val systemTagLabel: String,
+    val sortFieldLabels: List<String>,
+)
+
+internal data class ModuleDetailUiState(
+    val packageName: String,
+    val awaitingModule: Boolean,
+    val currentModule: ModuleUtil.InstalledModule?,
+    val availableUsers: List<UserInfo>,
+    val activeUserId: Int,
+    val scopeState: ScopeUiState,
+    val groupedApps: List<Pair<ScopeSection, List<ScopeAppItem>>>,
+    val moduleSettingsIntent: Intent?,
+    val searchExpanded: Boolean,
+    val searchQuery: String,
+    val hideSystemApps: Boolean,
+    val hideGames: Boolean,
+    val hideModules: Boolean,
+    val hideDenylist: Boolean,
+    val selectedOnly: Boolean,
+    val sortMode: Int,
+    val showEmptyScopeBackDialog: Boolean,
+    val showRecommendedConfirmDialog: Boolean,
+    val showClearScopeConfirmDialog: Boolean,
+    val pendingForceStop: ScopeAppItem?,
+    val pendingReboot: Boolean,
+    val texts: ModuleDetailTextBundle,
+)
+
+internal class ModuleDetailCallbacks(
+    val onBack: () -> Unit,
+    val onToggleSearch: () -> Unit,
+    val onSearchQueryChange: (String) -> Unit,
+    val onToggleHideSystem: () -> Unit,
+    val onToggleHideGames: () -> Unit,
+    val onToggleHideModules: () -> Unit,
+    val onToggleHideDenylist: () -> Unit,
+    val onToggleSelectedOnly: () -> Unit,
+    val onSortModeChange: (Int) -> Unit,
+    val onSelectUser: (UserInfo) -> Unit,
+    val onRefresh: () -> Unit,
+    val onLaunchModuleSettings: () -> Unit,
+    val onToggleModuleEnabled: (Boolean) -> Unit,
+    val onRequestApplyRecommended: () -> Unit,
+    val onConfirmApplyRecommended: () -> Unit,
+    val onDismissRecommendedDialog: () -> Unit,
+    val onSelectAllVisible: () -> Unit,
+    val onInvertVisible: () -> Unit,
+    val onRequestClearScope: () -> Unit,
+    val onConfirmClearScope: () -> Unit,
+    val onDismissClearScopeDialog: () -> Unit,
+    val onBackup: () -> Unit,
+    val onRestore: () -> Unit,
+    val onOpenModuleAppInfo: () -> Unit,
+    val onToggleScopeItem: (ScopeAppItem) -> Unit,
+    val onLaunchApp: (ScopeAppItem) -> Unit,
+    val onRequestForceStopOrReboot: (ScopeAppItem) -> Unit,
+    val onCompileSpeed: (ScopeAppItem) -> Unit,
+    val onOtherApp: (ScopeAppItem) -> Unit,
+    val onAppInfo: (ScopeAppItem) -> Unit,
+    val onDismissEmptyScopeDialog: () -> Unit,
+    val onEmptyScopeDisableAndLeave: () -> Unit,
+    val onEmptyScopeStayOrApplyRecommended: () -> Unit,
+    val onConfirmForceStop: () -> Unit,
+    val onDismissForceStop: () -> Unit,
+    val onConfirmReboot: () -> Unit,
+    val onDismissReboot: () -> Unit,
+)
+
 /**
- * 模块详情与作用域管理页（原 `AppListFragment` + `ScopeAdapter`）。
- * 完整保留 `awaitingModule` 等待逻辑、多用户切换、推荐作用域、Denylist 告警、单模块备份/恢复与上下文菜单。
+ * 模块详情与作用域管理页（原 `AppListFragment` + `ScopeAdapter`）：共享状态与业务层。
+ * 完整保留 `awaitingModule` 等待逻辑、多用户切换、推荐作用域、全选/反选/清空、Denylist 告警、
+ * 单模块备份/恢复、dexopt 编译及修复后的目标包名上下文菜单，
+ * 并按当前主题模式分发至 `ModuleDetailMiuix` 或 `ModuleDetailMaterial`。
  */
 @Composable
 fun ModuleDetailScreen(
@@ -170,12 +185,8 @@ fun ModuleDetailScreen(
     val navController = LocalNavController.current
     val activityActions = LocalActivityActions.current
     val themeState = LocalAppThemeState.current
-    val semantic = LocalSemanticColors.current
     val coroutineScope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = MiuixScrollBehavior()
-    val listState = rememberLazyListState()
-    val backdrop = rememberSafeBackdrop(enabled = themeState.enableBlur)
+    val snackbarController: AppSnackbarController = rememberAppSnackbarController()
 
     val prefs = remember { App.getPreferences() }
     val pm = remember(context) { context.packageManager }
@@ -203,10 +214,6 @@ fun ModuleDetailScreen(
     var selectedOnly by remember { mutableStateOf(false) }
     var sortMode by remember { mutableIntStateOf(prefs.getInt("list_sort", 0)) }
 
-    var showFilterMenu by remember { mutableStateOf(false) }
-    var showSortMenu by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
-
     var showEmptyScopeBackDialog by remember { mutableStateOf(false) }
     var showRecommendedConfirmDialog by remember { mutableStateOf(false) }
     var showClearScopeConfirmDialog by remember { mutableStateOf(false) }
@@ -216,7 +223,7 @@ fun ModuleDetailScreen(
 
     fun showSnack(message: String) {
         coroutineScope.launch {
-            snackbarHostState.showSnackbar(message)
+            snackbarController.show(message)
         }
     }
 
@@ -332,23 +339,19 @@ fun ModuleDetailScreen(
                             }
                             rawScope.retainAll(installedSet)
                             val launchIntent = AppHelper.getSettingsIntent(mod.packageName, mod.userId)
-                            Triple(
-                                ScopeUiState(
-                                    isLoaded = true,
-                                    isRefreshing = false,
-                                    apps = items,
-                                    checkedSet = rawScope,
-                                    recommendedSet = recSet,
-                                    denyList = denyList,
-                                    moduleEnabled = enabled,
-                                ),
-                                launchIntent,
-                                Unit,
-                            )
+                            ScopeUiState(
+                                isLoaded = true,
+                                isRefreshing = false,
+                                apps = items,
+                                checkedSet = rawScope,
+                                recommendedSet = recSet,
+                                denyList = denyList,
+                                moduleEnabled = enabled,
+                            ) to launchIntent
                         }
                     }
                     if (gen != scopeLoadGen) return@launch
-                    result.onSuccess { (nextState, intent, _) ->
+                    result.onSuccess { (nextState, intent) ->
                         scopeState = nextState
                         moduleSettingsIntent = intent
                     }.onFailure { err ->
@@ -366,23 +369,20 @@ fun ModuleDetailScreen(
         }
     }
 
-    val applyRecommended: () -> Unit = {
+    val saveScopeSet: (Set<ApplicationWithEquals>) -> Unit = { nextSet ->
         val mod = currentModule
         if (mod != null) {
             if (!scopeState.moduleEnabled) {
                 showSnack(context.getString(R.string.module_is_not_activated_yet))
             } else {
+                val prevSet = scopeState.checkedSet
+                scopeState = scopeState.copy(checkedSet = nextSet)
                 coroutineScope.launch {
-                    val nextSet = scopeState.checkedSet
-                        .filterNot { it.userId == mod.userId }
-                        .toMutableSet()
-                        .apply { addAll(scopeState.recommendedSet) }
                     val ok = withContext(Dispatchers.IO) {
                         ConfigManager.setModuleScope(mod.packageName, mod.legacy, nextSet)
                     }
-                    if (ok) {
-                        scopeState = scopeState.copy(checkedSet = nextSet)
-                    } else {
+                    if (!ok) {
+                        scopeState = scopeState.copy(checkedSet = prevSet)
                         showSnack(context.getString(R.string.failed_to_save_scope_list))
                     }
                 }
@@ -390,19 +390,33 @@ fun ModuleDetailScreen(
         }
     }
 
+    val applyRecommended: () -> Unit = {
+        val mod = currentModule
+        if (mod != null) {
+            if (!scopeState.moduleEnabled) {
+                showSnack(context.getString(R.string.module_is_not_activated_yet))
+            } else {
+                val nextSet = scopeState.checkedSet
+                    .filterNot { it.userId == mod.userId }
+                    .toMutableSet()
+                    .apply { addAll(scopeState.recommendedSet) }
+                saveScopeSet(nextSet)
+            }
+        }
+    }
+
     val clearCurrentUserScope: () -> Unit = {
         val mod = currentModule
         if (mod != null) {
+            val prevSet = scopeState.checkedSet
+            val nextSet = prevSet.filterNot { it.userId == mod.userId }.toSet()
+            scopeState = scopeState.copy(checkedSet = nextSet)
             coroutineScope.launch {
-                val nextSet = scopeState.checkedSet
-                    .filterNot { it.userId == mod.userId }
-                    .toSet()
                 val ok = withContext(Dispatchers.IO) {
                     ConfigManager.setModuleScope(mod.packageName, mod.legacy, nextSet)
                 }
-                if (ok) {
-                    scopeState = scopeState.copy(checkedSet = nextSet)
-                } else {
+                if (!ok) {
+                    scopeState = scopeState.copy(checkedSet = prevSet)
                     showSnack(context.getString(R.string.failed_to_save_scope_list))
                 }
             }
@@ -427,12 +441,11 @@ fun ModuleDetailScreen(
                     scopeState = scopeState.copy(checkedSet = prevSet)
                     showSnack(context.getString(R.string.failed_to_save_scope_list))
                 } else if (!wasChecked && item.isFramework) {
-                    val result = snackbarHostState.showSnackbar(
+                    val actionPerformed = snackbarController.show(
                         message = context.getString(R.string.reboot_required),
                         actionLabel = context.getString(R.string.reboot),
-                        duration = SnackbarDuration.Long,
                     )
-                    if (result == SnackbarResult.ActionPerformed) {
+                    if (actionPerformed) {
                         withContext(Dispatchers.IO) { ConfigManager.reboot() }
                     }
                 } else if (!wasChecked && item.isDenylist) {
@@ -522,769 +535,325 @@ fun ModuleDetailScreen(
     }
     val topSubtitle = if (mod == null) stringResource(R.string.loading) else mod.packageName
 
-    val selectedOnlyLabel = localizedText("仅已勾选", "Selected only")
-    val clearScopeLabel = localizedText("清空作用域", "Clear scope")
-    val clearScopeSummary = localizedText(
-        "确定清空当前用户下该模块的全部作用域吗？",
-        "Remove all scoped apps for this module in the current user?",
-    )
-    val sectionCheckedTitle = localizedText("已勾选 (%d)", "Selected (%d)")
-    val sectionRecommendedTitle = localizedText("推荐作用域 (%d)", "Recommended (%d)")
-    val sectionOtherTitle = localizedText("其他应用 (%d)", "Other apps (%d)")
-    val systemTagLabel = localizedText("系统", "System")
-    val sortFieldLabels = listOf(
-        stringResource(R.string.sort_by_name),
-        stringResource(R.string.sort_by_package_name),
-        stringResource(R.string.sort_by_install_time),
-        stringResource(R.string.sort_by_update_time),
-    )
-
-    CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                LSPosedSmallTopAppBar(
-                    title = topTitle,
-                    subtitle = topSubtitle,
-                    onBack = handleBack,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = backdrop != null,
-                    actions = {
-                        if (mod != null) {
-                            IconButton(onClick = {
-                                searchExpanded = !searchExpanded
-                                if (!searchExpanded) searchQuery = ""
-                            }) {
-                                Icon(
-                                    imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-
-                            Box {
-                                IconButton(onClick = { showFilterMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FilterList,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showFilterMenu,
-                                    alignment = PopupPositionProvider.Align.End,
-                                    onDismissRequest = { showFilterMenu = false },
-                                ) {
-                                    val filterItems = listOf(
-                                        Triple(stringResource(R.string.menu_show_system_apps), !hideSystemApps) {
-                                            hideSystemApps = !hideSystemApps
-                                            prefs.edit().putBoolean("filter_system_apps", hideSystemApps).apply()
-                                        },
-                                        Triple(stringResource(R.string.menu_show_games), !hideGames) {
-                                            hideGames = !hideGames
-                                            prefs.edit().putBoolean("filter_games", hideGames).apply()
-                                        },
-                                        Triple(stringResource(R.string.menu_show_modules), !hideModules) {
-                                            hideModules = !hideModules
-                                            prefs.edit().putBoolean("filter_modules", hideModules).apply()
-                                        },
-                                        Triple(stringResource(R.string.menu_show_denylist), !hideDenylist) {
-                                            hideDenylist = !hideDenylist
-                                            prefs.edit().putBoolean("filter_denylist", hideDenylist).apply()
-                                        },
-                                        Triple(selectedOnlyLabel, selectedOnly) {
-                                            selectedOnly = !selectedOnly
-                                        },
-                                    )
-                                    ListPopupColumn {
-                                        filterItems.forEachIndexed { index, (label, checked, toggle) ->
-                                            DropdownImpl(
-                                                text = label,
-                                                optionSize = filterItems.size,
-                                                isSelected = checked,
-                                                index = index,
-                                                onSelectedIndexChange = {
-                                                    toggle()
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Box {
-                                IconButton(onClick = { showSortMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Sort,
-                                        contentDescription = stringResource(R.string.menu_sort),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showSortMenu,
-                                    alignment = PopupPositionProvider.Align.End,
-                                    onDismissRequest = { showSortMenu = false },
-                                ) {
-                                    ListPopupColumn {
-                                        val currentField = (sortMode / 2).coerceIn(0, 3)
-                                        val isReversed = sortMode % 2 != 0
-                                        sortFieldLabels.forEachIndexed { index, label ->
-                                            DropdownImpl(
-                                                text = label,
-                                                optionSize = sortFieldLabels.size + 1,
-                                                isSelected = currentField == index,
-                                                index = index,
-                                                onSelectedIndexChange = {
-                                                    val next = index * 2 + if (isReversed) 1 else 0
-                                                    sortMode = next
-                                                    prefs.edit().putInt("list_sort", next).apply()
-                                                    showSortMenu = false
-                                                },
-                                            )
-                                        }
-                                        DropdownImpl(
-                                            text = stringResource(R.string.sort_reverse),
-                                            optionSize = sortFieldLabels.size + 1,
-                                            isSelected = isReversed,
-                                            index = sortFieldLabels.size,
-                                            onSelectedIndexChange = {
-                                                val next = if (sortMode % 2 == 0) sortMode + 1 else sortMode - 1
-                                                sortMode = next
-                                                prefs.edit().putInt("list_sort", next).apply()
-                                                showSortMenu = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            Box {
-                                IconButton(onClick = { showMoreMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showMoreMenu,
-                                    alignment = PopupPositionProvider.Align.End,
-                                    onDismissRequest = { showMoreMenu = false },
-                                ) {
-                                    val entries = buildList<Pair<String, () -> Unit>> {
-                                        if (scopeState.recommendedSet.isNotEmpty()) {
-                                            add(stringResource(R.string.use_recommended) to {
-                                                if (scopeState.checkedSet.isNotEmpty()) {
-                                                    showRecommendedConfirmDialog = true
-                                                } else {
-                                                    applyRecommended()
-                                                }
-                                            })
-                                        }
-                                        add(clearScopeLabel to {
-                                            showClearScopeConfirmDialog = true
-                                        })
-                                        add(stringResource(R.string.menu_backup) to {
-                                            val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
-                                            val fileName = "${mod.appName}_$ts.lsp"
-                                            activityActions.launchBackup(fileName) { uri ->
-                                                coroutineScope.launch {
-                                                    val res = withContext(Dispatchers.IO) {
-                                                        runCatching { BackupUtils.backup(uri, mod.packageName) }
-                                                    }
-                                                    res.onFailure { e ->
-                                                        showSnack(context.getString(R.string.settings_backup_failed2, e.message ?: e.toString()))
-                                                    }
-                                                }
-                                            }
-                                        })
-                                        add(stringResource(R.string.menu_restore) to {
-                                            activityActions.launchRestore { uri ->
-                                                coroutineScope.launch {
-                                                    val res = withContext(Dispatchers.IO) {
-                                                        runCatching { BackupUtils.restore(uri, mod.packageName) }
-                                                    }
-                                                    res.onSuccess {
-                                                        loadScope(false)
-                                                    }.onFailure { e ->
-                                                        showSnack(context.getString(R.string.settings_restore_failed2, e.message ?: e.toString()))
-                                                    }
-                                                }
-                                            }
-                                        })
-                                        add(stringResource(R.string.module_app_info) to {
-                                            if (mod.userId == 0) {
-                                                activityActions.openAppInfo(mod.packageName)
-                                            } else {
-                                                val intent = Intent(
-                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.fromParts("package", mod.packageName, null),
-                                                )
-                                                coroutineScope.launch(Dispatchers.IO) {
-                                                    ConfigManager.startActivityAsUserWithFeature(intent, mod.userId)
-                                                }
-                                            }
-                                        })
-                                    }
-                                    ListPopupColumn {
-                                        entries.forEachIndexed { index, (label, action) ->
-                                            DropdownImpl(
-                                                text = label,
-                                                optionSize = entries.size,
-                                                isSelected = false,
-                                                index = index,
-                                                onSelectedIndexChange = {
-                                                    showMoreMenu = false
-                                                    action()
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    bottomContent = {
-                        val showTabs = availableUsers.size > 1
-                        if (searchExpanded || showTabs) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
-                                    .padding(bottom = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (searchExpanded) {
-                                    MiuixSearchField(
-                                        query = searchQuery,
-                                        onQueryChange = { searchQuery = it },
-                                        placeholder = topTitle,
-                                    )
-                                }
-                                if (showTabs) {
-                                    val selectedIdx = availableUsers.indexOfFirst { it.id == activeUserId }.coerceAtLeast(0)
-                                    TabRow(
-                                        tabs = availableUsers.map { it.name ?: "User ${it.id}" },
-                                        selectedTabIndex = selectedIdx,
-                                        onTabSelected = { index ->
-                                            val targetUser = availableUsers.getOrNull(index) ?: return@TabRow
-                                            val nextMod = moduleUtil.getModule(packageName, targetUser.id) ?: return@TabRow
-                                            activeUserId = targetUser.id
-                                            currentModule = nextMod
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    },
-                )
-            },
-            floatingActionButton = {
-                val launchIntent = moduleSettingsIntent
-                if (mod != null && launchIntent != null) {
-                    FloatingActionButton(
-                        onClick = {
-                            coroutineScope.launch(Dispatchers.IO) {
-                                ConfigManager.startActivityAsUserWithFeature(launchIntent, mod.userId)
-                            }
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Launch,
-                            contentDescription = stringResource(R.string.app_launch),
-                            tint = MiuixTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            val contentModifier = if (backdrop != null) {
-                Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(backdrop)
-            } else {
-                Modifier.fillMaxSize()
-            }
-
-            if (awaitingModule || mod == null) {
-                Box(
-                    modifier = contentModifier.padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    InfiniteProgressIndicator()
-                }
-            } else {
-                PullToRefresh(
-                    isRefreshing = scopeState.isRefreshing || !scopeState.isLoaded,
-                    onRefresh = { loadScope(true) },
-                    contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
-                    topAppBarScrollBehavior = scrollBehavior,
-                    modifier = contentModifier,
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = innerPadding.calculateTopPadding() + 8.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 84.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        // 模块信息 + 主开关卡片
-                        item(key = "module_header") {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        AppIconImage(
-                                            packageInfo = mod.pkg,
-                                            packageName = mod.packageName,
-                                            modifier = Modifier.size(48.dp),
-                                        )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Text(
-                                                text = mod.appName,
-                                                style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MiuixTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.app_version,
-                                                    "${mod.versionName ?: ""} (${mod.versionCode})".trim(),
-                                                ),
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = mod.description.ifBlank { stringResource(R.string.module_empty_description) },
-                                                style = MiuixTheme.textStyles.body2,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                maxLines = 3,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    if (scopeState.recommendedSet.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp)
-                                                .padding(bottom = 10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            StatusBadge(
-                                                text = "${stringResource(R.string.requested_by_module)}: ${scopeState.recommendedSet.size}",
-                                                containerColor = MiuixTheme.colorScheme.primaryContainer,
-                                                contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                    SwitchPreference(
-                                        checked = scopeState.moduleEnabled,
-                                        onCheckedChange = { checked ->
-                                            val prevEnabled = scopeState.moduleEnabled
-                                            val currentChecked = scopeState.checkedSet
-                                            scopeState = scopeState.copy(moduleEnabled = checked)
-                                            coroutineScope.launch {
-                                                val ok = withContext(Dispatchers.IO) {
-                                                    val enabledOk = moduleUtil.setModuleEnabled(mod.packageName, mod.userId, checked)
-                                                    if (!enabledOk) return@withContext false
-                                                    if (checked && currentChecked.isNotEmpty()) {
-                                                        ConfigManager.setModuleScope(mod.packageName, mod.legacy, currentChecked)
-                                                    } else {
-                                                        true
-                                                    }
-                                                }
-                                                if (!ok) {
-                                                    scopeState = scopeState.copy(moduleEnabled = prevEnabled)
-                                                    showSnack(context.getString(R.string.failed_to_save_scope_list))
-                                                }
-                                            }
-                                        },
-                                        title = stringResource(R.string.enable_module),
-                                    )
-                                }
-                            }
-                        }
-
-                        if (scopeState.isLoaded && groupedApps.isEmpty()) {
-                            item(key = "empty") {
-                                EmptyStateView(
-                                    icon = Icons.Rounded.Android,
-                                    title = stringResource(R.string.list_empty),
-                                )
-                            }
-                        } else {
-                            groupedApps.forEach { (section, sectionItems) ->
-                                item(key = "header_${section.name}") {
-                                    val title = when (section) {
-                                        ScopeSection.Checked -> String.format(sectionCheckedTitle, sectionItems.size)
-                                        ScopeSection.Recommended -> String.format(sectionRecommendedTitle, sectionItems.size)
-                                        ScopeSection.Other -> String.format(sectionOtherTitle, sectionItems.size)
-                                    }
-                                    SmallTitle(
-                                        text = title,
-                                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                }
-                                items(
-                                    items = sectionItems,
-                                    key = { "${it.packageName}!${it.application.userId}" },
-                                ) { item ->
-                                    ScopeAppRowCard(
-                                        item = item,
-                                        checked = item.application in scopeState.checkedSet,
-                                        moduleEnabled = scopeState.moduleEnabled,
-                                        systemTagLabel = systemTagLabel,
-                                        denylistColor = semantic.errorCardContent,
-                                        denylistBg = semantic.errorCardBg,
-                                        onToggle = { toggleScopeItem(item) },
-                                        onLaunch = {
-                                            coroutineScope.launch {
-                                                val intent = withContext(Dispatchers.IO) {
-                                                    AppHelper.getLaunchIntentForPackage(item.packageName, item.application.userId)
-                                                }
-                                                if (intent != null) {
-                                                    withContext(Dispatchers.IO) {
-                                                        ConfigManager.startActivityAsUserWithFeature(intent, mod.userId)
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onForceStopOrReboot = {
-                                            if (item.isFramework) {
-                                                pendingReboot = true
-                                            } else {
-                                                pendingForceStop = item
-                                            }
-                                        },
-                                        onCompileSpeed = {
-                                            compileTarget = CompileDialogTarget(item.packageName, item.label)
-                                        },
-                                        // 修复原 ScopeAdapter 误传 module.packageName 的 bug，使用目标应用 info.packageName
-                                        onOtherApp = {
-                                            val intent = Intent(Intent.ACTION_SHOW_APP_INFO).apply {
-                                                putExtra(Intent.EXTRA_PACKAGE_NAME, item.packageName)
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            coroutineScope.launch(Dispatchers.IO) {
-                                                ConfigManager.startActivityAsUserWithFeature(intent, mod.userId)
-                                            }
-                                        },
-                                        onAppInfo = {
-                                            if (mod.userId == 0) {
-                                                activityActions.openAppInfo(item.packageName)
-                                            } else {
-                                                val intent = Intent(
-                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.fromParts("package", item.packageName, null),
-                                                )
-                                                coroutineScope.launch(Dispatchers.IO) {
-                                                    ConfigManager.startActivityAsUserWithFeature(intent, mod.userId)
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 返回时作用域为空弹窗（完全保留 ScopeAdapter.onBackPressed 语义）
-    val hasRecommended = scopeState.recommendedSet.isNotEmpty()
-    OverlayDialog(
-        show = showEmptyScopeBackDialog && mod != null,
-        summary = stringResource(
-            if (hasRecommended) R.string.no_scope_selected_has_recommended else R.string.no_scope_selected,
+    val texts = ModuleDetailTextBundle(
+        topTitle = topTitle,
+        topSubtitle = topSubtitle,
+        selectedOnlyLabel = localizedText("仅已勾选", "Selected only"),
+        selectAllLabel = localizedText("全选当前列表", "Select all visible"),
+        invertSelectionLabel = localizedText("反选当前列表", "Invert selection"),
+        clearScopeLabel = localizedText("清空作用域", "Clear scope"),
+        clearScopeSummary = localizedText(
+            "确定清空当前用户下该模块的全部作用域吗？",
+            "Remove all scoped apps for this module in the current user?",
         ),
-        onDismissRequest = { showEmptyScopeBackDialog = false },
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TextButton(
-                text = stringResource(if (hasRecommended) android.R.string.cancel else android.R.string.ok),
-                onClick = {
-                    showEmptyScopeBackDialog = false
-                    val targetMod = mod ?: return@TextButton
-                    coroutineScope.launch {
-                        withContext(Dispatchers.IO) {
-                            moduleUtil.setModuleEnabled(targetMod.packageName, targetMod.userId, false)
-                        }
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.module_disabled_no_selection, targetMod.appName),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        navController.pop()
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColors(),
-            )
-            TextButton(
-                text = stringResource(if (hasRecommended) android.R.string.ok else android.R.string.cancel),
-                onClick = {
-                    showEmptyScopeBackDialog = false
-                    if (hasRecommended) {
-                        applyRecommended()
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
-        }
-    }
+        sectionCheckedTitle = localizedText("已勾选 (%d)", "Selected (%d)"),
+        sectionRecommendedTitle = localizedText("推荐作用域 (%d)", "Recommended (%d)"),
+        sectionOtherTitle = localizedText("其他应用 (%d)", "Other apps (%d)"),
+        systemTagLabel = localizedText("系统", "System"),
+        sortFieldLabels = listOf(
+            stringResource(R.string.sort_by_name),
+            stringResource(R.string.sort_by_package_name),
+            stringResource(R.string.sort_by_install_time),
+            stringResource(R.string.sort_by_update_time),
+        ),
+    )
 
-    // 推荐作用域确认弹窗
-    LSPosedConfirmDialog(
-        show = showRecommendedConfirmDialog,
-        title = stringResource(R.string.use_recommended),
-        summary = stringResource(R.string.use_recommended_message),
-        confirmText = stringResource(android.R.string.ok),
-        dismissText = stringResource(android.R.string.cancel),
-        onConfirm = {
+    val uiState = ModuleDetailUiState(
+        packageName = packageName,
+        awaitingModule = awaitingModule,
+        currentModule = mod,
+        availableUsers = availableUsers,
+        activeUserId = activeUserId,
+        scopeState = scopeState,
+        groupedApps = groupedApps,
+        moduleSettingsIntent = moduleSettingsIntent,
+        searchExpanded = searchExpanded,
+        searchQuery = searchQuery,
+        hideSystemApps = hideSystemApps,
+        hideGames = hideGames,
+        hideModules = hideModules,
+        hideDenylist = hideDenylist,
+        selectedOnly = selectedOnly,
+        sortMode = sortMode,
+        showEmptyScopeBackDialog = showEmptyScopeBackDialog,
+        showRecommendedConfirmDialog = showRecommendedConfirmDialog,
+        showClearScopeConfirmDialog = showClearScopeConfirmDialog,
+        pendingForceStop = pendingForceStop,
+        pendingReboot = pendingReboot,
+        texts = texts,
+    )
+
+    val callbacks = ModuleDetailCallbacks(
+        onBack = handleBack,
+        onToggleSearch = {
+            searchExpanded = !searchExpanded
+            if (!searchExpanded) searchQuery = ""
+        },
+        onSearchQueryChange = { searchQuery = it },
+        onToggleHideSystem = {
+            hideSystemApps = !hideSystemApps
+            prefs.edit().putBoolean("filter_system_apps", hideSystemApps).apply()
+        },
+        onToggleHideGames = {
+            hideGames = !hideGames
+            prefs.edit().putBoolean("filter_games", hideGames).apply()
+        },
+        onToggleHideModules = {
+            hideModules = !hideModules
+            prefs.edit().putBoolean("filter_modules", hideModules).apply()
+        },
+        onToggleHideDenylist = {
+            hideDenylist = !hideDenylist
+            prefs.edit().putBoolean("filter_denylist", hideDenylist).apply()
+        },
+        onToggleSelectedOnly = {
+            selectedOnly = !selectedOnly
+        },
+        onSortModeChange = { next ->
+            sortMode = next
+            prefs.edit().putInt("list_sort", next).apply()
+        },
+        onSelectUser = { targetUser ->
+            val nextMod = moduleUtil.getModule(packageName, targetUser.id)
+            if (nextMod != null) {
+                activeUserId = targetUser.id
+                currentModule = nextMod
+            }
+        },
+        onRefresh = { loadScope(true) },
+        onLaunchModuleSettings = {
+            val launchIntent = moduleSettingsIntent
+            val targetMod = currentModule
+            if (targetMod != null && launchIntent != null) {
+                coroutineScope.launch(Dispatchers.IO) {
+                    ConfigManager.startActivityAsUserWithFeature(launchIntent, targetMod.userId)
+                }
+            }
+        },
+        onToggleModuleEnabled = { checked ->
+            val targetMod = currentModule
+            if (targetMod != null) {
+                val prevEnabled = scopeState.moduleEnabled
+                val currentChecked = scopeState.checkedSet
+                scopeState = scopeState.copy(moduleEnabled = checked)
+                coroutineScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        val enabledOk = moduleUtil.setModuleEnabled(targetMod.packageName, targetMod.userId, checked)
+                        if (!enabledOk) return@withContext false
+                        if (checked && currentChecked.isNotEmpty()) {
+                            ConfigManager.setModuleScope(targetMod.packageName, targetMod.legacy, currentChecked)
+                        } else {
+                            true
+                        }
+                    }
+                    if (!ok) {
+                        scopeState = scopeState.copy(moduleEnabled = prevEnabled)
+                        showSnack(context.getString(R.string.failed_to_save_scope_list))
+                    }
+                }
+            }
+        },
+        onRequestApplyRecommended = {
+            if (scopeState.checkedSet.isNotEmpty()) {
+                showRecommendedConfirmDialog = true
+            } else {
+                applyRecommended()
+            }
+        },
+        onConfirmApplyRecommended = {
             showRecommendedConfirmDialog = false
             applyRecommended()
         },
-        onDismiss = { showRecommendedConfirmDialog = false },
-    )
-
-    // 清空作用域确认弹窗
-    LSPosedConfirmDialog(
-        show = showClearScopeConfirmDialog,
-        title = clearScopeLabel,
-        summary = clearScopeSummary,
-        confirmText = stringResource(android.R.string.ok),
-        dismissText = stringResource(android.R.string.cancel),
-        isDestructive = true,
-        onConfirm = {
+        onDismissRecommendedDialog = { showRecommendedConfirmDialog = false },
+        onSelectAllVisible = {
+            val nextSet = scopeState.checkedSet.toMutableSet().apply {
+                for (item in visibleApps) {
+                    add(item.application)
+                }
+            }
+            saveScopeSet(nextSet)
+        },
+        onInvertVisible = {
+            val nextSet = scopeState.checkedSet.toMutableSet().apply {
+                for (item in visibleApps) {
+                    if (!remove(item.application)) {
+                        add(item.application)
+                    }
+                }
+            }
+            saveScopeSet(nextSet)
+        },
+        onRequestClearScope = { showClearScopeConfirmDialog = true },
+        onConfirmClearScope = {
             showClearScopeConfirmDialog = false
             clearCurrentUserScope()
         },
-        onDismiss = { showClearScopeConfirmDialog = false },
-    )
-
-    // 强行停止确认弹窗
-    val forceStopTarget = pendingForceStop
-    LSPosedConfirmDialog(
-        show = forceStopTarget != null,
-        title = stringResource(R.string.force_stop_dlg_title),
-        summary = stringResource(R.string.force_stop_dlg_text),
-        confirmText = stringResource(android.R.string.ok),
-        dismissText = stringResource(android.R.string.cancel),
-        isDestructive = true,
-        onConfirm = {
-            val target = forceStopTarget ?: return@LSPosedConfirmDialog
-            pendingForceStop = null
-            coroutineScope.launch(Dispatchers.IO) {
-                ConfigManager.forceStopPackage(target.packageName, target.application.userId)
+        onDismissClearScopeDialog = { showClearScopeConfirmDialog = false },
+        onBackup = {
+            val targetMod = currentModule
+            if (targetMod != null) {
+                val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
+                val fileName = "${targetMod.appName}_$ts.lsp"
+                activityActions.launchBackup(fileName) { uri ->
+                    coroutineScope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching { BackupUtils.backup(uri, targetMod.packageName) }
+                        }
+                        res.onFailure { e ->
+                            showSnack(context.getString(R.string.settings_backup_failed2, e.message ?: e.toString()))
+                        }
+                    }
+                }
             }
         },
-        onDismiss = { pendingForceStop = null },
-    )
-
-    // 重启确认弹窗
-    LSPosedConfirmDialog(
-        show = pendingReboot,
-        title = stringResource(R.string.reboot),
-        confirmText = stringResource(android.R.string.ok),
-        dismissText = stringResource(android.R.string.cancel),
-        isDestructive = true,
-        onConfirm = {
+        onRestore = {
+            val targetMod = currentModule
+            if (targetMod != null) {
+                activityActions.launchRestore { uri ->
+                    coroutineScope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching { BackupUtils.restore(uri, targetMod.packageName) }
+                        }
+                        res.onSuccess {
+                            loadScope(false)
+                        }.onFailure { e ->
+                            showSnack(context.getString(R.string.settings_restore_failed2, e.message ?: e.toString()))
+                        }
+                    }
+                }
+            }
+        },
+        onOpenModuleAppInfo = {
+            val targetMod = currentModule
+            if (targetMod != null) {
+                if (targetMod.userId == 0) {
+                    activityActions.openAppInfo(targetMod.packageName)
+                } else {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", targetMod.packageName, null),
+                    )
+                    coroutineScope.launch(Dispatchers.IO) {
+                        ConfigManager.startActivityAsUserWithFeature(intent, targetMod.userId)
+                    }
+                }
+            }
+        },
+        onToggleScopeItem = toggleScopeItem,
+        onLaunchApp = { item ->
+            val targetMod = currentModule
+            if (targetMod != null) {
+                coroutineScope.launch {
+                    val intent = withContext(Dispatchers.IO) {
+                        AppHelper.getLaunchIntentForPackage(item.packageName, item.application.userId)
+                    }
+                    if (intent != null) {
+                        withContext(Dispatchers.IO) {
+                            ConfigManager.startActivityAsUserWithFeature(intent, targetMod.userId)
+                        }
+                    }
+                }
+            }
+        },
+        onRequestForceStopOrReboot = { item ->
+            if (item.isFramework) {
+                pendingReboot = true
+            } else {
+                pendingForceStop = item
+            }
+        },
+        onCompileSpeed = { item ->
+            compileTarget = CompileDialogTarget(item.packageName, item.label)
+        },
+        // 修复原 ScopeAdapter 误传 module.packageName 的 bug，使用目标应用 item.packageName
+        onOtherApp = { item ->
+            val targetMod = currentModule
+            if (targetMod != null) {
+                val intent = Intent(Intent.ACTION_SHOW_APP_INFO).apply {
+                    putExtra(Intent.EXTRA_PACKAGE_NAME, item.packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                coroutineScope.launch(Dispatchers.IO) {
+                    ConfigManager.startActivityAsUserWithFeature(intent, targetMod.userId)
+                }
+            }
+        },
+        onAppInfo = { item ->
+            val targetMod = currentModule
+            if (targetMod != null) {
+                if (targetMod.userId == 0) {
+                    activityActions.openAppInfo(item.packageName)
+                } else {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", item.packageName, null),
+                    )
+                    coroutineScope.launch(Dispatchers.IO) {
+                        ConfigManager.startActivityAsUserWithFeature(intent, targetMod.userId)
+                    }
+                }
+            }
+        },
+        onDismissEmptyScopeDialog = { showEmptyScopeBackDialog = false },
+        onEmptyScopeDisableAndLeave = {
+            showEmptyScopeBackDialog = false
+            val targetMod = currentModule
+            if (targetMod != null) {
+                coroutineScope.launch {
+                    withContext(Dispatchers.IO) {
+                        moduleUtil.setModuleEnabled(targetMod.packageName, targetMod.userId, false)
+                    }
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.module_disabled_no_selection, targetMod.appName),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    navController.pop()
+                }
+            }
+        },
+        onEmptyScopeStayOrApplyRecommended = {
+            showEmptyScopeBackDialog = false
+            if (scopeState.recommendedSet.isNotEmpty()) {
+                applyRecommended()
+            }
+        },
+        onConfirmForceStop = {
+            val target = pendingForceStop
+            pendingForceStop = null
+            if (target != null) {
+                coroutineScope.launch(Dispatchers.IO) {
+                    ConfigManager.forceStopPackage(target.packageName, target.application.userId)
+                }
+            }
+        },
+        onDismissForceStop = { pendingForceStop = null },
+        onConfirmReboot = {
             pendingReboot = false
             coroutineScope.launch(Dispatchers.IO) {
                 ConfigManager.reboot()
             }
         },
-        onDismiss = { pendingReboot = false },
+        onDismissReboot = { pendingReboot = false },
     )
+
+    when (themeState.uiMode) {
+        UiMode.Miuix -> ModuleDetailMiuix(
+            state = uiState,
+            snackbarController = snackbarController,
+            callbacks = callbacks,
+        )
+
+        UiMode.Material -> ModuleDetailMaterial(
+            state = uiState,
+            snackbarController = snackbarController,
+            callbacks = callbacks,
+        )
+    }
 
     // dexopt speed 编译弹窗
     CompileSpeedDialog(
         target = compileTarget,
         onDismiss = { compileTarget = null },
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ScopeAppRowCard(
-    item: ScopeAppItem,
-    checked: Boolean,
-    moduleEnabled: Boolean,
-    systemTagLabel: String,
-    denylistColor: androidx.compose.ui.graphics.Color,
-    denylistBg: androidx.compose.ui.graphics.Color,
-    onToggle: () -> Unit,
-    onLaunch: () -> Unit,
-    onForceStopOrReboot: () -> Unit,
-    onCompileSpeed: () -> Unit,
-    onOtherApp: () -> Unit,
-    onAppInfo: () -> Unit,
-) {
-    var showMenu by remember { mutableStateOf(false) }
-    var hasLaunchIntent by remember { mutableStateOf(false) }
-
-    LaunchedEffect(showMenu, item.packageName, item.application.userId) {
-        if (!showMenu || item.isFramework) return@LaunchedEffect
-        hasLaunchIntent = withContext(Dispatchers.IO) {
-            AppHelper.getLaunchIntentForPackage(item.packageName, item.application.userId) != null
-        }
-    }
-
-    val rowAlpha = if (moduleEnabled && !item.isDenylist) 1f else 0.55f
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        showIndication = moduleEnabled,
-        onClick = { if (moduleEnabled) onToggle() },
-        onLongPress = { showMenu = true },
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppIconImage(
-                packageInfo = item.packageInfo,
-                packageName = if (item.isFramework) "android" else item.packageName,
-                modifier = Modifier
-                    .size(40.dp)
-                    .alpha(rowAlpha),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .alpha(rowAlpha),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = item.label,
-                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subLine = if (item.isFramework || item.packageInfo.versionName.isNullOrBlank()) {
-                    item.packageName
-                } else {
-                    "${item.packageName} · ${item.packageInfo.versionName}"
-                }
-                Text(
-                    text = subLine,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.isRecommended || item.isDenylist || item.isSystem) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(top = 2.dp),
-                    ) {
-                        if (item.isRecommended) {
-                            StatusBadge(
-                                text = stringResource(R.string.requested_by_module),
-                                containerColor = MiuixTheme.colorScheme.primaryContainer,
-                                contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        if (item.isDenylist) {
-                            StatusBadge(
-                                text = stringResource(R.string.deny_list_info),
-                                containerColor = denylistBg,
-                                contentColor = denylistColor,
-                            )
-                        }
-                        if (item.isSystem) {
-                            StatusBadge(
-                                text = systemTagLabel,
-                                containerColor = MiuixTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Box {
-                IconButton(onClick = { showMenu = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                OverlayListPopup(
-                    show = showMenu,
-                    alignment = PopupPositionProvider.Align.End,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    val entries = buildList<Pair<String, () -> Unit>> {
-                        if (item.isFramework) {
-                            add(stringResource(R.string.reboot) to onForceStopOrReboot)
-                        } else {
-                            if (hasLaunchIntent) {
-                                add(stringResource(R.string.app_launch) to onLaunch)
-                            }
-                            add(stringResource(R.string.force_stop) to onForceStopOrReboot)
-                            add(stringResource(R.string.compile_speed) to onCompileSpeed)
-                            add(stringResource(R.string.modules_other_app) to onOtherApp)
-                            add(stringResource(R.string.module_app_info) to onAppInfo)
-                        }
-                    }
-                    ListPopupColumn {
-                        entries.forEachIndexed { index, (label, action) ->
-                            DropdownImpl(
-                                text = label,
-                                optionSize = entries.size,
-                                isSelected = false,
-                                index = index,
-                                onSelectedIndexChange = {
-                                    showMenu = false
-                                    action()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            Checkbox(
-                state = if (checked) ToggleableState.On else ToggleableState.Off,
-                onClick = if (moduleEnabled) onToggle else null,
-                enabled = moduleEnabled,
-            )
-        }
-    }
 }

@@ -19,6 +19,7 @@ package org.lsposed.manager.ui.compose.screen.home
 
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +32,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text as MaterialText
+import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +66,8 @@ import kotlinx.coroutines.withContext
 import org.lsposed.manager.App
 import org.lsposed.manager.ConfigManager
 import org.lsposed.manager.R
+import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
+import org.lsposed.manager.ui.compose.theme.UiMode
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -67,16 +78,17 @@ import java.io.IOException
 import java.io.InputStreamReader
 
 /**
- * 纯 Compose 刷入/更新对话框。
+ * 纯 Compose 刷入/更新对话框，按当前 [UiMode] 分别渲染 Miuix `OverlayDialog` 与 Material `AlertDialog`。
  * - 第一阶段：展示 release notes 与确认提示；滚到底部后才允许点击安装。
  * - 第二阶段：在 [Dispatchers.IO] 通过管道读取 [ConfigManager.flashZip] 输出，
- *   切回主线程实时追加到 [SnapshotStateList] 并自动滚底，修复旧版后台线程调 `fullScroll` 的问题。
+ *   切回主线程实时追加到 `outputLines` 并自动滚底。
  */
 @Composable
 fun FlashDialog(
     show: Boolean,
     onDismissRequest: () -> Unit,
 ) {
+    val themeState = LocalAppThemeState.current
     val coroutineScope = rememberCoroutineScope()
     val notesScrollState = rememberScrollState()
     val logListState = rememberLazyListState()
@@ -163,7 +175,69 @@ fun FlashDialog(
 
     val dismissEnabled = !isFlashing || flashFinished
     val confirmMsg = stringResource(R.string.update_lsposed_msg)
+    val notesBody = remember(releaseNotes, confirmMsg) {
+        buildString {
+            if (releaseNotes.isNotBlank()) {
+                append(releaseNotes)
+                append("\n\n\n")
+            }
+            append(confirmMsg)
+        }
+    }
 
+    when (themeState.uiMode) {
+        UiMode.Miuix -> FlashDialogMiuix(
+            show = show,
+            dismissEnabled = dismissEnabled,
+            isFlashing = isFlashing,
+            flashFinished = flashFinished,
+            reachedBottom = reachedBottom,
+            notesBody = notesBody,
+            outputLines = outputLines,
+            notesScrollState = notesScrollState,
+            logListState = logListState,
+            onScrollNotesTop = {
+                coroutineScope.launch { notesScrollState.animateScrollTo(0) }
+            },
+            onStartFlash = { isFlashing = true },
+            onDismissRequest = onDismissRequest,
+        )
+
+        UiMode.Material -> if (show) {
+            FlashDialogMaterial(
+                dismissEnabled = dismissEnabled,
+                isFlashing = isFlashing,
+                flashFinished = flashFinished,
+                reachedBottom = reachedBottom,
+                notesBody = notesBody,
+                outputLines = outputLines,
+                notesScrollState = notesScrollState,
+                logListState = logListState,
+                onScrollNotesTop = {
+                    coroutineScope.launch { notesScrollState.animateScrollTo(0) }
+                },
+                onStartFlash = { isFlashing = true },
+                onDismissRequest = onDismissRequest,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlashDialogMiuix(
+    show: Boolean,
+    dismissEnabled: Boolean,
+    isFlashing: Boolean,
+    flashFinished: Boolean,
+    reachedBottom: Boolean,
+    notesBody: String,
+    outputLines: List<String>,
+    notesScrollState: ScrollState,
+    logListState: LazyListState,
+    onScrollNotesTop: () -> Unit,
+    onStartFlash: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
     OverlayDialog(
         show = show,
         onDismissRequest = {
@@ -177,9 +251,7 @@ fun FlashDialog(
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !isFlashing) {
-                        coroutineScope.launch { notesScrollState.animateScrollTo(0) }
-                    }
+                    .clickable(enabled = !isFlashing, onClick = onScrollNotesTop)
                     .padding(bottom = 12.dp),
             )
 
@@ -198,15 +270,8 @@ fun FlashDialog(
                                 .fillMaxWidth()
                                 .verticalScroll(notesScrollState),
                         ) {
-                            val body = buildString {
-                                if (releaseNotes.isNotBlank()) {
-                                    append(releaseNotes)
-                                    append("\n\n\n")
-                                }
-                                append(confirmMsg)
-                            }
                             Text(
-                                text = body,
+                                text = notesBody,
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceContainer,
                             )
@@ -262,7 +327,7 @@ fun FlashDialog(
                     )
                     TextButton(
                         text = stringResource(R.string.install),
-                        onClick = { isFlashing = true },
+                        onClick = onStartFlash,
                         enabled = reachedBottom,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -279,4 +344,137 @@ fun FlashDialog(
             }
         }
     }
+}
+
+@Composable
+private fun FlashDialogMaterial(
+    dismissEnabled: Boolean,
+    isFlashing: Boolean,
+    flashFinished: Boolean,
+    reachedBottom: Boolean,
+    notesBody: String,
+    outputLines: List<String>,
+    notesScrollState: ScrollState,
+    logListState: LazyListState,
+    onScrollNotesTop: () -> Unit,
+    onStartFlash: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val terminalBg = Color(0xFF0E0E0E)
+    val terminalFg = Color(0xFFE6E6E6)
+    val terminalMuted = Color(0xFF9E9E9E)
+
+    AlertDialog(
+        onDismissRequest = {
+            if (dismissEnabled) onDismissRequest()
+        },
+        title = {
+            MaterialText(
+                text = stringResource(R.string.update_lsposed),
+                modifier = Modifier.clickable(enabled = !isFlashing, onClick = onScrollNotesTop),
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (isFlashing && !flashFinished) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                if (!isFlashing) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp, max = 340.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .padding(14.dp),
+                    ) {
+                        SelectionContainer {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(notesScrollState),
+                            ) {
+                                MaterialText(
+                                    text = notesBody,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp, max = 340.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(terminalBg)
+                            .padding(12.dp),
+                    ) {
+                        LazyColumn(
+                            state = logListState,
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (outputLines.isEmpty() && !flashFinished) {
+                                item(key = "flashing_placeholder") {
+                                    MaterialText(
+                                        text = stringResource(R.string.loading),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
+                                        color = terminalMuted,
+                                    )
+                                }
+                            }
+                            itemsIndexed(
+                                items = outputLines,
+                                key = { index, _ -> index },
+                            ) { _, line ->
+                                SelectionContainer {
+                                    MaterialText(
+                                        text = line,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
+                                        color = terminalFg,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!isFlashing) {
+                Button(
+                    onClick = onStartFlash,
+                    enabled = reachedBottom,
+                ) {
+                    MaterialText(text = stringResource(R.string.install))
+                }
+            } else {
+                Button(
+                    onClick = onDismissRequest,
+                    enabled = flashFinished,
+                ) {
+                    MaterialText(text = stringResource(android.R.string.ok))
+                }
+            }
+        },
+        dismissButton = if (!isFlashing) {
+            {
+                MaterialTextButton(onClick = onDismissRequest) {
+                    MaterialText(text = stringResource(android.R.string.cancel))
+                }
+            }
+        } else {
+            null
+        },
+    )
 }

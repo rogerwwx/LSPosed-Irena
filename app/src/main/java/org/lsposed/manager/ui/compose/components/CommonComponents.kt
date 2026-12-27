@@ -39,11 +39,16 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState as MaterialSnackbarHostState
+import androidx.compose.material3.SnackbarResult as MaterialSnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +72,14 @@ import org.lsposed.manager.App
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
+import org.lsposed.manager.ui.compose.theme.UiMode
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
+import top.yukonga.miuix.kmp.basic.SnackbarResult as MiuixSnackbarResult
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -82,6 +90,54 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 双皮肤统一 Snackbar 控制器：同时持有 Miuix 与 Material 3 的 `SnackbarHostState`，
+ * 并在 `show` 时按当前 `UiMode` 分发。
+ */
+@Stable
+class AppSnackbarController internal constructor(
+    val miuixHostState: MiuixSnackbarHostState,
+    val materialHostState: MaterialSnackbarHostState,
+    private val isMaterialProvider: () -> Boolean,
+) {
+    /**
+     * 展示一条 Snackbar，返回用户是否点击了操作按钮。
+     */
+    suspend fun show(message: String, actionLabel: String? = null): Boolean {
+        return if (isMaterialProvider()) {
+            val result = materialHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+            )
+            result == MaterialSnackbarResult.ActionPerformed
+        } else {
+            val result = miuixHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+            )
+            result == MiuixSnackbarResult.ActionPerformed
+        }
+    }
+}
+
+/**
+ * 创建并记住跨皮肤分发的 [AppSnackbarController]。
+ */
+@Composable
+fun rememberAppSnackbarController(
+    miuixHostState: MiuixSnackbarHostState = remember { MiuixSnackbarHostState() },
+    materialHostState: MaterialSnackbarHostState = remember { MaterialSnackbarHostState() },
+): AppSnackbarController {
+    val isMaterial by rememberUpdatedState(LocalAppThemeState.current.uiMode == UiMode.Material)
+    return remember(miuixHostState, materialHostState) {
+        AppSnackbarController(
+            miuixHostState = miuixHostState,
+            materialHostState = materialHostState,
+            isMaterialProvider = { isMaterial },
+        )
+    }
+}
 
 /**
  * 安全创建 AGSL `LayerBackdrop`：在不支持 `RuntimeShader`（API < 33）或未启用模糊时返回 `null`，避免离屏渲染开销。
@@ -275,16 +331,27 @@ fun AppIconImage(
             modifier = modifier.clip(RoundedCornerShape(10.dp)),
         )
     } else {
+        val isMaterial = LocalAppThemeState.current.uiMode == UiMode.Material
+        val placeholderBg = if (isMaterial) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MiuixTheme.colorScheme.surfaceContainerHigh
+        }
+        val placeholderTint = if (isMaterial) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MiuixTheme.colorScheme.onSurfaceVariantSummary
+        }
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                .background(placeholderBg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Android,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = placeholderTint,
                 modifier = Modifier.size(22.dp),
             )
         }

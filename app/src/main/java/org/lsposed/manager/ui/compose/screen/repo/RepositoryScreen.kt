@@ -20,42 +20,10 @@ package org.lsposed.manager.ui.compose.screen.repo
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,17 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,37 +42,13 @@ import org.lsposed.manager.App
 import org.lsposed.manager.R
 import org.lsposed.manager.repo.RepoLoader
 import org.lsposed.manager.repo.model.OnlineModule
-import org.lsposed.manager.ui.compose.components.EmptyStateView
-import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
-import org.lsposed.manager.ui.compose.components.LSPosedTopAppBar
-import org.lsposed.manager.ui.compose.components.MiuixSearchField
-import org.lsposed.manager.ui.compose.components.StatusBadge
-import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
+import org.lsposed.manager.ui.compose.components.AppSnackbarController
+import org.lsposed.manager.ui.compose.components.rememberAppSnackbarController
 import org.lsposed.manager.ui.compose.navigation.LocalNavController
 import org.lsposed.manager.ui.compose.navigation.Route
-import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
-import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
+import org.lsposed.manager.ui.compose.theme.UiMode
 import org.lsposed.manager.util.ModuleUtil
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SnackbarDuration
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.Collator
 import java.time.Instant
 import java.time.ZoneId
@@ -124,16 +61,16 @@ private const val PREF_UPGRADABLE_FIRST = "upgradable_first"
 private const val PREF_REPO_UPGRADABLE_FIRST = "repo_upgradable_first"
 private const val PREF_UPDATE_CHANNEL = "update_channel"
 
-private const val SORT_BY_NAME = 0
-private const val SORT_BY_UPDATE_TIME = 1
+internal const val SORT_BY_NAME = 0
+internal const val SORT_BY_UPDATE_TIME = 1
 
-private enum class RepoChannel(val index: Int) {
+internal enum class RepoChannel(val index: Int) {
     Stable(0),
     Beta(1),
     Snapshot(2),
 }
 
-private data class RepoModuleUiItem(
+internal data class RepoModuleUiItem(
     val module: OnlineModule,
     val packageName: String,
     val displayName: String,
@@ -145,6 +82,41 @@ private data class RepoModuleUiItem(
     val starCount: Int,
     val isInstalled: Boolean,
     val upgradableVersion: String?,
+)
+
+@Immutable
+internal data class RepositoryUiState(
+    val standalone: Boolean,
+    val contentPadding: PaddingValues,
+    val subtitle: String,
+    val searchExpanded: Boolean,
+    val searchQuery: String,
+    val showSortMenu: Boolean,
+    val sortOrder: Int,
+    val upgradableFirst: Boolean,
+    val activeChannelValue: String,
+    val channelValues: List<String>,
+    val channelLabels: List<String>,
+    val selectedChannels: Set<RepoChannel>,
+    val allItems: List<RepoModuleUiItem>,
+    val filteredItems: List<RepoModuleUiItem>,
+    val repoLoaded: Boolean,
+    val isRefreshing: Boolean,
+    val snackbarController: AppSnackbarController,
+)
+
+@Immutable
+internal class RepositoryUiActions(
+    val onBack: () -> Unit,
+    val onToggleSearch: () -> Unit,
+    val onSearchQueryChange: (String) -> Unit,
+    val onShowSortMenuChange: (Boolean) -> Unit,
+    val onSelectSortOrder: (Int) -> Unit,
+    val onToggleUpgradableFirst: () -> Unit,
+    val onSelectActiveChannel: (String) -> Unit,
+    val onToggleChannelFilter: (RepoChannel) -> Unit,
+    val onRefresh: () -> Unit,
+    val onOpenModule: (String) -> Unit,
 )
 
 private fun readRepoSortOrder(prefs: SharedPreferences): Int {
@@ -204,7 +176,7 @@ private fun hasChannelRelease(module: OnlineModule, channel: RepoChannel): Boole
 private fun resolveDisplayChannelAndVersion(
     module: OnlineModule,
     activeChannelValue: String,
-    channelValues: Array<String>,
+    channelValues: List<String>,
     selectedChannels: Set<RepoChannel>,
     repoLoader: RepoLoader,
 ): Pair<RepoChannel?, String?> {
@@ -261,24 +233,19 @@ fun RepositoryScreen(
     val context = LocalContext.current
     val navController = LocalNavController.current
     val themeState = LocalAppThemeState.current
-    val semanticColors = LocalSemanticColors.current
     val coroutineScope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val prefs = remember { App.getPreferences() }
     val repoLoader = remember { RepoLoader.getInstance() }
     val moduleUtil = remember { ModuleUtil.getInstance() }
-    val channelValues = stringArrayResource(R.array.update_channel_values)
+    val channelValues = stringArrayResource(R.array.update_channel_values).toList()
     val channelLabels = listOf(
         stringResource(R.string.update_channel_stable),
         stringResource(R.string.update_channel_bate),
         stringResource(R.string.update_channel_nightly),
     )
 
-    val snackbarHostState = remember { SnackbarHostState() }
-    val listState = rememberLazyListState()
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    val pullToRefreshState = rememberPullToRefreshState()
-    val localBackdrop = rememberSafeBackdrop(enabled = themeState.enableBlur)
+    val snackbarController = rememberAppSnackbarController()
 
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -436,9 +403,8 @@ fun RepositoryScreen(
                     isRefreshing = false
                     dataRevision++
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.repo_load_failed, errMsg),
-                            duration = SnackbarDuration.Short,
+                        snackbarController.show(
+                            context.getString(R.string.repo_load_failed, errMsg),
                         )
                     }
                 }
@@ -462,19 +428,6 @@ fun RepositoryScreen(
         }
     }
 
-    val triggerRemoteRefresh: () -> Unit = {
-        if (!isRefreshing) {
-            isRefreshing = true
-            coroutineScope.launch(Dispatchers.IO) {
-                repoLoader.loadRemoteData()
-                withContext(Dispatchers.Main) {
-                    isRefreshing = false
-                    dataRevision++
-                }
-            }
-        }
-    }
-
     val subtitle = when {
         upgradableCount > 0 -> pluralStringResource(
             R.plurals.module_repo_upgradable,
@@ -485,484 +438,94 @@ fun RepositoryScreen(
         else -> stringResource(R.string.loading)
     }
 
-    val topBarActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        IconButton(
-            onClick = {
+    val uiState = RepositoryUiState(
+        standalone = standalone,
+        contentPadding = contentPadding,
+        subtitle = subtitle,
+        searchExpanded = searchExpanded,
+        searchQuery = searchQuery,
+        showSortMenu = showSortMenu,
+        sortOrder = sortOrder,
+        upgradableFirst = upgradableFirst,
+        activeChannelValue = activeChannelValue,
+        channelValues = channelValues,
+        channelLabels = channelLabels,
+        selectedChannels = selectedChannels,
+        allItems = allItems,
+        filteredItems = filteredItems,
+        repoLoaded = repoLoaded,
+        isRefreshing = isRefreshing,
+        snackbarController = snackbarController,
+    )
+
+    val actions = remember(
+        navController,
+        prefs,
+        repoLoader,
+        coroutineScope,
+    ) {
+        RepositoryUiActions(
+            onBack = { navController.pop() },
+            onToggleSearch = {
                 searchExpanded = !searchExpanded
                 if (!searchExpanded) {
                     searchQuery = ""
                 }
             },
-        ) {
-            Icon(
-                imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = stringResource(R.string.module_repo),
-                tint = MiuixTheme.colorScheme.onSurface,
-            )
-        }
-
-        Box {
-            IconButton(onClick = { showSortMenu = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.SwapVert,
-                    contentDescription = stringResource(R.string.menu_sort),
-                    tint = MiuixTheme.colorScheme.onSurface,
-                )
-            }
-            OverlayListPopup(
-                show = showSortMenu,
-                alignment = PopupPositionProvider.Align.End,
-                onDismissRequest = { showSortMenu = false },
-            ) {
-                ListPopupColumn {
-                    RepoPopupMenuItem(
-                        title = stringResource(R.string.sort_by_name),
-                        selected = sortOrder == SORT_BY_NAME,
-                        onClick = {
-                            sortOrder = SORT_BY_NAME
-                            saveRepoSortOrder(prefs, SORT_BY_NAME)
-                            showSortMenu = false
-                        },
-                    )
-                    RepoPopupMenuItem(
-                        title = stringResource(R.string.sort_by_update_time),
-                        selected = sortOrder == SORT_BY_UPDATE_TIME,
-                        onClick = {
-                            sortOrder = SORT_BY_UPDATE_TIME
-                            saveRepoSortOrder(prefs, SORT_BY_UPDATE_TIME)
-                            showSortMenu = false
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    RepoPopupMenuItem(
-                        title = stringResource(R.string.sort_upgradable_first),
-                        selected = upgradableFirst,
-                        onClick = {
-                            val next = !upgradableFirst
-                            upgradableFirst = next
-                            saveUpgradableFirst(prefs, next)
-                            showSortMenu = false
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    channelValues.forEachIndexed { idx, value ->
-                        val label = channelLabels.getOrElse(idx) { value }
-                        RepoPopupMenuItem(
-                            title = label,
-                            selected = activeChannelValue == value,
-                            onClick = {
-                                activeChannelValue = value
-                                prefs.edit().putString(PREF_UPDATE_CHANNEL, value).apply()
-                                repoLoader.updateLatestVersion(value)
-                                showSortMenu = false
-                                dataRevision++
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    val topBarBottomContent: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            AnimatedVisibility(visible = searchExpanded) {
-                MiuixSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.module_repo),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.FilterList,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(16.dp),
-                )
-                RepoChannel.entries.forEach { channel ->
-                    val selected = channel in selectedChannels
-                    val label = channelLabels.getOrElse(channel.index) { channel.name }
-                    ChannelFilterChip(
-                        label = label,
-                        selected = selected,
-                        onClick = {
-                            val next = if (selected) {
-                                // 至少保留一个频道，避免列表被清空。
-                                if (selectedChannels.size > 1) {
-                                    selectedChannels - channel
-                                } else {
-                                    selectedChannels
-                                }
-                            } else {
-                                selectedChannels + channel
-                            }
-                            selectedChannels = next
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    CompositionLocalProvider(LocalAppBackdrop provides localBackdrop) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            contentWindowInsets = if (standalone) {
-                WindowInsets.systemBars.union(WindowInsets.displayCutout)
-            } else {
-                WindowInsets(0, 0, 0, 0)
+            onSearchQueryChange = { searchQuery = it },
+            onShowSortMenuChange = { showSortMenu = it },
+            onSelectSortOrder = { order ->
+                sortOrder = order
+                saveRepoSortOrder(prefs, order)
+                showSortMenu = false
             },
-            topBar = {
-                if (standalone) {
-                    LSPosedSmallTopAppBar(
-                        title = stringResource(R.string.module_repo),
-                        subtitle = subtitle,
-                        onBack = { navController.pop() },
-                        actions = topBarActions,
-                        scrollBehavior = scrollBehavior,
-                        progressiveBlur = true,
-                        bottomContent = topBarBottomContent,
-                    )
+            onToggleUpgradableFirst = {
+                val next = !upgradableFirst
+                upgradableFirst = next
+                saveUpgradableFirst(prefs, next)
+                showSortMenu = false
+            },
+            onSelectActiveChannel = { value ->
+                activeChannelValue = value
+                prefs.edit().putString(PREF_UPDATE_CHANNEL, value).apply()
+                repoLoader.updateLatestVersion(value)
+                showSortMenu = false
+                dataRevision++
+            },
+            onToggleChannelFilter = { channel ->
+                val selected = channel in selectedChannels
+                val next = if (selected) {
+                    // 至少保留一个频道，避免列表被清空。
+                    if (selectedChannels.size > 1) {
+                        selectedChannels - channel
+                    } else {
+                        selectedChannels
+                    }
                 } else {
-                    LSPosedTopAppBar(
-                        title = stringResource(R.string.module_repo),
-                        subtitle = subtitle,
-                        actions = topBarActions,
-                        scrollBehavior = scrollBehavior,
-                        progressiveBlur = true,
-                        bottomContent = topBarBottomContent,
-                    )
+                    selectedChannels + channel
+                }
+                selectedChannels = next
+            },
+            onRefresh = {
+                if (!isRefreshing) {
+                    isRefreshing = true
+                    coroutineScope.launch(Dispatchers.IO) {
+                        repoLoader.loadRemoteData()
+                        withContext(Dispatchers.Main) {
+                            isRefreshing = false
+                            dataRevision++
+                        }
+                    }
                 }
             },
-        ) { innerPadding ->
-            val bottomSpace = if (standalone) {
-                innerPadding.calculateBottomPadding() + 16.dp
-            } else {
-                contentPadding.calculateBottomPadding() + 16.dp
-            }
-            val listTopPadding = innerPadding.calculateTopPadding() + 8.dp
-            val backdropModifier = if (localBackdrop != null) {
-                Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(localBackdrop)
-            } else {
-                Modifier.fillMaxSize()
-            }
-
-            PullToRefresh(
-                isRefreshing = isRefreshing,
-                onRefresh = triggerRemoteRefresh,
-                pullToRefreshState = pullToRefreshState,
-                contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
-                topAppBarScrollBehavior = scrollBehavior,
-                modifier = backdropModifier,
-            ) {
-                val showInitialLoading = allItems.isEmpty() && (!repoLoaded || isRefreshing)
-                when {
-                    showInitialLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = innerPadding.calculateTopPadding(), bottom = bottomSpace),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                InfiniteProgressIndicator()
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = stringResource(R.string.loading),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                    }
-
-                    filteredItems.isEmpty() -> {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(
-                                top = listTopPadding,
-                                bottom = bottomSpace,
-                                start = 12.dp,
-                                end = 12.dp,
-                            ),
-                        ) {
-                            item {
-                                EmptyStateView(
-                                    icon = Icons.Rounded.CloudDownload,
-                                    title = stringResource(R.string.list_empty),
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(
-                                top = listTopPadding,
-                                bottom = bottomSpace,
-                                start = 12.dp,
-                                end = 12.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(
-                                items = filteredItems,
-                                key = { it.packageName },
-                            ) { item ->
-                                RepoModuleCard(
-                                    item = item,
-                                    channelLabels = channelLabels,
-                                    noticeBg = semanticColors.noticeCardBg,
-                                    noticeContent = semanticColors.noticeCardContent,
-                                    successBg = semanticColors.successCardBg,
-                                    successContent = semanticColors.successCardContent,
-                                    onClick = {
-                                        navController.push(Route.RepositoryDetail(item.packageName))
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepoModuleCard(
-    item: RepoModuleUiItem,
-    channelLabels: List<String>,
-    noticeBg: androidx.compose.ui.graphics.Color,
-    noticeContent: androidx.compose.ui.graphics.Color,
-    successBg: androidx.compose.ui.graphics.Color,
-    successContent: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
-        showIndication = true,
-        onClick = onClick,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = item.displayName,
-                    style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (item.channelBadge != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    val chLabel = channelLabels.getOrElse(item.channelBadge.index) {
-                        item.channelBadge.name
-                    }
-                    val (chBg, chFg) = when (item.channelBadge) {
-                        RepoChannel.Stable -> MiuixTheme.colorScheme.surfaceContainerHigh to MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        RepoChannel.Beta -> MiuixTheme.colorScheme.secondaryContainer to MiuixTheme.colorScheme.onSecondaryContainer
-                        RepoChannel.Snapshot -> MiuixTheme.colorScheme.tertiaryContainer to MiuixTheme.colorScheme.onTertiaryContainer
-                    }
-                    StatusBadge(
-                        text = chLabel,
-                        containerColor = chBg,
-                        contentColor = chFg,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = item.packageName,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (item.summary.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = item.summary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (item.upgradableVersion != null || item.isInstalled || !item.latestVersionName.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (item.upgradableVersion != null) {
-                        StatusBadge(
-                            text = stringResource(R.string.update_available, item.upgradableVersion),
-                            containerColor = noticeBg,
-                            contentColor = noticeContent,
-                        )
-                    } else if (item.isInstalled) {
-                        StatusBadge(
-                            text = stringResource(R.string.installed),
-                            containerColor = successBg,
-                            contentColor = successContent,
-                        )
-                    }
-                    if (!item.latestVersionName.isNullOrBlank()) {
-                        StatusBadge(
-                            text = item.latestVersionName,
-                            containerColor = MiuixTheme.colorScheme.primaryContainer,
-                            contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-            }
-
-            if (item.updatedText.isNotEmpty() || item.starCount > 0) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = item.updatedText,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (item.starCount > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = item.starCount.toString(),
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChannelFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val bgColor = if (selected) {
-        MiuixTheme.colorScheme.primaryContainer
-    } else {
-        MiuixTheme.colorScheme.surfaceContainerHigh
-    }
-    val fgColor = if (selected) {
-        MiuixTheme.colorScheme.onPrimaryContainer
-    } else {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
-    }
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (selected) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = fgColor,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun RepoPopupMenuItem(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = if (selected) {
-                MiuixTheme.colorScheme.primary
-            } else {
-                MiuixTheme.colorScheme.onSurface
+            onOpenModule = { pkg ->
+                navController.push(Route.RepositoryDetail(pkg))
             },
-            maxLines = 1,
         )
-        if (selected) {
-            Spacer(modifier = Modifier.width(12.dp))
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+    }
+
+    when (themeState.uiMode) {
+        UiMode.Miuix -> RepositoryMiuix(state = uiState, actions = actions)
+        UiMode.Material -> RepositoryMaterial(state = uiState, actions = actions)
     }
 }

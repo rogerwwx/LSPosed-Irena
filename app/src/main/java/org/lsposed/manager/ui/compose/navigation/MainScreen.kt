@@ -33,6 +33,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
@@ -42,6 +43,20 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon as MaterialIcon
+import androidx.compose.material3.IconButton as MaterialIconButton
+import androidx.compose.material3.Scaffold as MaterialScaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarHost as MaterialSnackbarHost
+import androidx.compose.material3.SnackbarHostState as MaterialSnackbarHostState
+import androidx.compose.material3.Text as MaterialText
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -72,6 +87,9 @@ import kotlinx.coroutines.launch
 import org.lsposed.manager.ConfigManager
 import org.lsposed.manager.R
 import org.lsposed.manager.repo.RepoLoader
+import org.lsposed.manager.ui.compose.components.AppSnackbarController
+import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
+import org.lsposed.manager.ui.compose.components.rememberAppSnackbarController
 import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
 import org.lsposed.manager.ui.compose.screen.home.HomeScreen
 import org.lsposed.manager.ui.compose.screen.modules.ModulesScreen
@@ -80,6 +98,7 @@ import org.lsposed.manager.ui.compose.screen.settings.SettingsScreen
 import org.lsposed.manager.ui.compose.theme.AppThemeManager
 import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
+import org.lsposed.manager.ui.compose.theme.UiMode
 import org.lsposed.manager.util.ModuleUtil
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -97,8 +116,8 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-val LocalMainSnackbarHostState = staticCompositionLocalOf<SnackbarHostState> {
-    error("LocalMainSnackbarHostState not provided")
+val LocalMainSnackbarController = staticCompositionLocalOf<AppSnackbarController> {
+    error("LocalMainSnackbarController not provided")
 }
 
 private val EmptyTabRequest = MutableStateFlow<MainTab?>(null)
@@ -152,6 +171,11 @@ fun MainScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val materialSnackbarHostState = remember { MaterialSnackbarHostState() }
+    val snackbarController = rememberAppSnackbarController(
+        miuixHostState = snackbarHostState,
+        materialHostState = materialSnackbarHostState,
+    )
 
     val moduleUtil = remember { ModuleUtil.getInstance() }
     val repoLoader = remember { RepoLoader.getInstance() }
@@ -263,121 +287,31 @@ fun MainScreen(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 600.dp
 
-        if (isWideScreen) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    expanded = themeState.navRailExpanded,
-                    header = {
-                        IconButton(
-                            onClick = {
-                                AppThemeManager.setNavRailExpanded(!themeState.navRailExpanded)
-                            },
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Menu,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                ) {
-                    visibleTabs.forEachIndexed { index, meta ->
-                        val selected = pagerState.currentPage == index
-                        val count = badgeCountFor(meta.tab)
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    coroutineScope.launch { pagerState.animateScrollToPage(index) }
+        when (themeState.uiMode) {
+            UiMode.Miuix -> {
+                if (isWideScreen) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        NavigationRail(
+                            expanded = themeState.navRailExpanded,
+                            header = {
+                                IconButton(
+                                    onClick = {
+                                        AppThemeManager.setNavRailExpanded(!themeState.navRailExpanded)
+                                    },
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                    )
                                 }
-                            },
-                            icon = if (selected) meta.selectedIcon else meta.unselectedIcon,
-                            label = stringResource(meta.labelRes),
-                            badge = if (count > 0) {
-                                { NavigationCountBadge(count) }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-
-                Scaffold(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                ) { innerPadding ->
-                    CompositionLocalProvider(
-                        LocalMainSnackbarHostState provides snackbarHostState,
-                        LocalAppBackdrop provides null,
-                    ) {
-                        MainPagerContent(
-                            pagerState = pagerState,
-                            visibleTabs = visibleTabs,
-                            contentPadding = innerPadding,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-            }
-        } else {
-            val needBarBackdrop = (themeState.glassBottomBar || themeState.enableBlur)
-            val bottomBarBackdrop = rememberSafeBackdrop(enabled = needBarBackdrop)
-
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                bottomBar = {
-                    if (themeState.glassBottomBar) {
-                        val items = visibleTabs.mapIndexed { index, meta ->
-                            val selected = pagerState.currentPage == index
-                            val label = stringResource(meta.labelRes)
-                            val count = badgeCountFor(meta.tab)
-                            GlassNavigationItem(
-                                icon = if (selected) meta.selectedIcon else meta.unselectedIcon,
-                                label = label,
-                                contentDescription = label,
-                                badge = if (count > 0) {
-                                    { NavigationCountBadge(count) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                        GlassNavigationBar(
-                            items = items,
-                            selectedIndex = pagerState.currentPage.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
-                            onSelect = { index ->
-                                if (index != pagerState.currentPage) {
-                                    coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                                }
-                            },
-                            backdrop = bottomBarBackdrop,
-                        )
-                    } else {
-                        val barModifier = if (themeState.enableBlur && bottomBarBackdrop != null) {
-                            Modifier.textureBlur(
-                                backdrop = bottomBarBackdrop,
-                                shape = RectangleShape,
-                                enabled = true,
-                            )
-                        } else {
-                            Modifier
-                        }
-                        NavigationBar(
-                            modifier = barModifier,
-                            color = if (themeState.enableBlur && bottomBarBackdrop != null) {
-                                Color.Transparent
-                            } else {
-                                MiuixTheme.colorScheme.surface
                             },
                         ) {
                             visibleTabs.forEachIndexed { index, meta ->
                                 val selected = pagerState.currentPage == index
                                 val count = badgeCountFor(meta.tab)
-                                NavigationBarItem(
+                                NavigationRailItem(
                                     selected = selected,
                                     onClick = {
                                         if (!selected) {
@@ -394,27 +328,261 @@ fun MainScreen(
                                 )
                             }
                         }
+
+                        Scaffold(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                        ) { innerPadding ->
+                            CompositionLocalProvider(
+                                LocalMainSnackbarController provides snackbarController,
+                                LocalAppBackdrop provides null,
+                            ) {
+                                MainPagerContent(
+                                    pagerState = pagerState,
+                                    visibleTabs = visibleTabs,
+                                    contentPadding = innerPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
                     }
-                },
-            ) { innerPadding ->
-                val pagerModifier = if (bottomBarBackdrop != null) {
-                    Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(bottomBarBackdrop)
                 } else {
-                    Modifier.fillMaxSize()
+                    val needBarBackdrop = (themeState.glassBottomBar || themeState.enableBlur)
+                    val bottomBarBackdrop = rememberSafeBackdrop(enabled = needBarBackdrop)
+
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        bottomBar = {
+                            if (themeState.glassBottomBar) {
+                                val items = visibleTabs.mapIndexed { index, meta ->
+                                    val selected = pagerState.currentPage == index
+                                    val label = stringResource(meta.labelRes)
+                                    val count = badgeCountFor(meta.tab)
+                                    GlassNavigationItem(
+                                        icon = if (selected) meta.selectedIcon else meta.unselectedIcon,
+                                        label = label,
+                                        contentDescription = label,
+                                        badge = if (count > 0) {
+                                            { NavigationCountBadge(count) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                                GlassNavigationBar(
+                                    items = items,
+                                    selectedIndex = pagerState.currentPage.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
+                                    onSelect = { index ->
+                                        if (index != pagerState.currentPage) {
+                                            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                        }
+                                    },
+                                    backdrop = bottomBarBackdrop,
+                                )
+                            } else {
+                                val barModifier = if (themeState.enableBlur && bottomBarBackdrop != null) {
+                                    Modifier.textureBlur(
+                                        backdrop = bottomBarBackdrop,
+                                        shape = RectangleShape,
+                                        enabled = true,
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                                NavigationBar(
+                                    modifier = barModifier,
+                                    color = if (themeState.enableBlur && bottomBarBackdrop != null) {
+                                        Color.Transparent
+                                    } else {
+                                        MiuixTheme.colorScheme.surface
+                                    },
+                                ) {
+                                    visibleTabs.forEachIndexed { index, meta ->
+                                        val selected = pagerState.currentPage == index
+                                        val count = badgeCountFor(meta.tab)
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = {
+                                                if (!selected) {
+                                                    coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                                }
+                                            },
+                                            icon = if (selected) meta.selectedIcon else meta.unselectedIcon,
+                                            label = stringResource(meta.labelRes),
+                                            badge = if (count > 0) {
+                                                { NavigationCountBadge(count) }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    ) { innerPadding ->
+                        val pagerModifier = if (bottomBarBackdrop != null) {
+                            Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(bottomBarBackdrop)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        // 不向下透传底栏 backdrop，防止子页 TopAppBar 与底栏共用同一 LayerBackdrop 引发递归绘制。
+                        CompositionLocalProvider(
+                            LocalMainSnackbarController provides snackbarController,
+                            LocalAppBackdrop provides null,
+                        ) {
+                            MainPagerContent(
+                                pagerState = pagerState,
+                                visibleTabs = visibleTabs,
+                                contentPadding = innerPadding,
+                                modifier = pagerModifier,
+                            )
+                        }
+                    }
                 }
-                // 不向下透传底栏 backdrop，防止子页 TopAppBar 与底栏共用同一 LayerBackdrop 引发递归绘制。
-                CompositionLocalProvider(
-                    LocalMainSnackbarHostState provides snackbarHostState,
-                    LocalAppBackdrop provides null,
-                ) {
-                    MainPagerContent(
-                        pagerState = pagerState,
-                        visibleTabs = visibleTabs,
-                        contentPadding = innerPadding,
-                        modifier = pagerModifier,
+            }
+
+            UiMode.Material -> {
+                if (isWideScreen) {
+                    val railState = rememberWideNavigationRailState(
+                        initialValue = if (themeState.navRailExpanded) {
+                            WideNavigationRailValue.Expanded
+                        } else {
+                            WideNavigationRailValue.Collapsed
+                        },
                     )
+                    LaunchedEffect(themeState.navRailExpanded) {
+                        if (themeState.navRailExpanded) {
+                            railState.expand()
+                        } else {
+                            railState.collapse()
+                        }
+                    }
+                    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        WideNavigationRail(
+                            state = railState,
+                            header = {
+                                MaterialIconButton(
+                                    onClick = {
+                                        AppThemeManager.setNavRailExpanded(!themeState.navRailExpanded)
+                                    },
+                                    modifier = Modifier.padding(start = 16.dp),
+                                ) {
+                                    MaterialIcon(
+                                        imageVector = if (railExpanded) {
+                                            Icons.AutoMirrored.Rounded.MenuOpen
+                                        } else {
+                                            Icons.Rounded.Menu
+                                        },
+                                        contentDescription = null,
+                                    )
+                                }
+                            },
+                        ) {
+                            visibleTabs.forEachIndexed { index, meta ->
+                                val selected = pagerState.currentPage == index
+                                val label = stringResource(meta.labelRes)
+                                val count = badgeCountFor(meta.tab)
+                                WideNavigationRailItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (!selected) {
+                                            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                        }
+                                    },
+                                    icon = {
+                                        MaterialNavBadgedIcon(
+                                            icon = if (selected) meta.selectedIcon else meta.unselectedIcon,
+                                            contentDescription = label,
+                                            count = count,
+                                        )
+                                    },
+                                    label = {
+                                        MaterialText(
+                                            text = label,
+                                            maxLines = 1,
+                                        )
+                                    },
+                                    railExpanded = railExpanded,
+                                )
+                            }
+                        }
+
+                        MaterialScaffold(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            containerColor = expressiveSurfaceColor(),
+                            snackbarHost = { MaterialSnackbarHost(materialSnackbarHostState) },
+                        ) { innerPadding ->
+                            CompositionLocalProvider(
+                                LocalMainSnackbarController provides snackbarController,
+                                LocalAppBackdrop provides null,
+                            ) {
+                                MainPagerContent(
+                                    pagerState = pagerState,
+                                    visibleTabs = visibleTabs,
+                                    contentPadding = innerPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    MaterialScaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = expressiveSurfaceColor(),
+                        snackbarHost = { MaterialSnackbarHost(materialSnackbarHostState) },
+                        bottomBar = {
+                            ShortNavigationBar {
+                                visibleTabs.forEachIndexed { index, meta ->
+                                    val selected = pagerState.currentPage == index
+                                    val label = stringResource(meta.labelRes)
+                                    val count = badgeCountFor(meta.tab)
+                                    ShortNavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            if (!selected) {
+                                                coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                            }
+                                        },
+                                        icon = {
+                                            MaterialNavBadgedIcon(
+                                                icon = if (selected) meta.selectedIcon else meta.unselectedIcon,
+                                                contentDescription = label,
+                                                count = count,
+                                            )
+                                        },
+                                        label = {
+                                            MaterialText(
+                                                text = label,
+                                                maxLines = 1,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    ) { innerPadding ->
+                        CompositionLocalProvider(
+                            LocalMainSnackbarHostState provides snackbarHostState,
+                            LocalMainSnackbarController provides snackbarController,
+                            LocalAppBackdrop provides null,
+                        ) {
+                            MainPagerContent(
+                                pagerState = pagerState,
+                                visibleTabs = visibleTabs,
+                                contentPadding = innerPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -440,6 +608,31 @@ private fun MainPagerContent(
             MainTab.Settings -> SettingsScreen(contentPadding = contentPadding)
             null -> Unit
         }
+    }
+}
+
+@Composable
+private fun MaterialNavBadgedIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    count: Int,
+) {
+    BadgedBox(
+        badge = {
+            if (count > 0) {
+                Badge {
+                    MaterialText(
+                        text = if (count > 99) "99+" else count.toString(),
+                        maxLines = 1,
+                    )
+                }
+            }
+        },
+    ) {
+        MaterialIcon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+        )
     }
 }
 

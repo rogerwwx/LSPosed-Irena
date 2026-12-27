@@ -21,6 +21,8 @@ import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +32,7 @@ import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 /**
- * 界面风格枚举，预留双皮肤扩展点（当前默认 [Miuix]）。
+ * 界面风格枚举，支持双皮肤切换（默认 [Miuix]）。
  */
 enum class UiMode(val prefValue: String) {
     Miuix("miuix"),
@@ -40,6 +42,15 @@ enum class UiMode(val prefValue: String) {
         fun fromPref(value: String?): UiMode =
             entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: Miuix
     }
+}
+
+/**
+ * 深浅外观模式枚举，与是否启用 Monet 动态取色解耦。
+ */
+enum class DarkThemeMode {
+    System,
+    Light,
+    Dark,
 }
 
 /**
@@ -83,7 +94,7 @@ enum class AccentColorOption(
 @Immutable
 data class AppThemeState(
     val uiMode: UiMode = UiMode.Miuix,
-    val colorMode: ColorSchemeMode = ColorSchemeMode.MonetSystem,
+    val colorMode: ColorSchemeMode = ColorSchemeMode.System,
     val keyColorIndex: Int = AccentColorOption.Default.key,
     val paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TonalSpot,
     val colorSpec: ThemeColorSpec = ThemeColorSpec.Spec2025,
@@ -106,6 +117,36 @@ data class AppThemeState(
         get() = colorMode == ColorSchemeMode.MonetSystem ||
             colorMode == ColorSchemeMode.MonetLight ||
             colorMode == ColorSchemeMode.MonetDark
+
+    val darkThemeMode: DarkThemeMode
+        get() = when (colorMode) {
+            ColorSchemeMode.Light, ColorSchemeMode.MonetLight -> DarkThemeMode.Light
+            ColorSchemeMode.Dark, ColorSchemeMode.MonetDark -> DarkThemeMode.Dark
+            ColorSchemeMode.System, ColorSchemeMode.MonetSystem -> DarkThemeMode.System
+        }
+
+    /**
+     * 将 Miuix 调色板风格映射到 MaterialKolor 5.0.1 枚举（Cmf 无对应项，回退到 TonalSpot）。
+     */
+    val materialPaletteStyle: PaletteStyle
+        get() = when (paletteStyle) {
+            ThemePaletteStyle.TonalSpot -> PaletteStyle.TonalSpot
+            ThemePaletteStyle.Neutral -> PaletteStyle.Neutral
+            ThemePaletteStyle.Vibrant -> PaletteStyle.Vibrant
+            ThemePaletteStyle.Expressive -> PaletteStyle.Expressive
+            ThemePaletteStyle.Rainbow -> PaletteStyle.Rainbow
+            ThemePaletteStyle.FruitSalad -> PaletteStyle.FruitSalad
+            ThemePaletteStyle.Monochrome -> PaletteStyle.Monochrome
+            ThemePaletteStyle.Fidelity -> PaletteStyle.Fidelity
+            ThemePaletteStyle.Content -> PaletteStyle.Content
+            ThemePaletteStyle.Cmf -> PaletteStyle.TonalSpot
+        }
+
+    val materialColorSpec: ColorSpec.SpecVersion
+        get() = when (colorSpec) {
+            ThemeColorSpec.Spec2021 -> ColorSpec.SpecVersion.SPEC_2021
+            ThemeColorSpec.Spec2025 -> ColorSpec.SpecVersion.SPEC_2025
+        }
 }
 
 /**
@@ -266,6 +307,25 @@ object AppThemeManager {
         transform = { it.copy(colorMode = mode) },
     )
 
+    fun setDarkThemeMode(mode: DarkThemeMode) {
+        val currentMonet = _state.value.isMonetMode
+        val nextColorMode = combineColorSchemeMode(mode, currentMonet)
+        setColorMode(nextColorMode)
+    }
+
+    fun setMonetEnabled(enabled: Boolean) {
+        val currentDark = _state.value.darkThemeMode
+        val nextColorMode = combineColorSchemeMode(currentDark, enabled)
+        setColorMode(nextColorMode)
+    }
+
+    private fun combineColorSchemeMode(darkMode: DarkThemeMode, monetEnabled: Boolean): ColorSchemeMode =
+        when (darkMode) {
+            DarkThemeMode.Light -> if (monetEnabled) ColorSchemeMode.MonetLight else ColorSchemeMode.Light
+            DarkThemeMode.Dark -> if (monetEnabled) ColorSchemeMode.MonetDark else ColorSchemeMode.Dark
+            DarkThemeMode.System -> if (monetEnabled) ColorSchemeMode.MonetSystem else ColorSchemeMode.System
+        }
+
     fun setKeyColorIndex(index: Int) {
         val validKey = AccentColorOption.fromKey(index).key
         update(
@@ -354,7 +414,7 @@ object AppThemeManager {
 
     private fun parseColorSchemeMode(raw: String?): ColorSchemeMode =
         ColorSchemeMode.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
-            ?: ColorSchemeMode.MonetSystem
+            ?: ColorSchemeMode.System
 
     private fun parsePaletteStyle(raw: String?): ThemePaletteStyle = when (raw?.uppercase()) {
         "TONAL_SPOT", "TONALSPOT", "SYSTEM" -> ThemePaletteStyle.TonalSpot

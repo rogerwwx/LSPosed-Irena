@@ -284,6 +284,17 @@
 
     <!-- Compose Miuix Theme & Appearance -->
     <string name="settings_ui_style">Interface style</string>
+    <string name="settings_ui_style_summary">Switch between Miuix and Material 3 Expressive</string>
+    <string name="ui_mode_miuix">Miuix</string>
+    <string name="ui_mode_material">Material 3 Expressive</string>
+    <string name="settings_dark_mode">Dark mode</string>
+    <string name="settings_enable_monet">Monet dynamic colors</string>
+    <string name="settings_enable_monet_summary">Generate palette from system wallpaper or custom accent</string>
+    <string name="settings_dynamic_wallpaper_color">System wallpaper colors</string>
+    <string name="settings_dynamic_wallpaper_color_summary">Use Android 12+ wallpaper dynamic color scheme</string>
+    <string name="settings_monet_wallpaper_hint">Using system wallpaper palette. Pick a custom accent color below to customize palette style and color spec.</string>
+    <string name="accent_default_wallpaper">Wallpaper</string>
+    <string name="settings_group_interaction">Display &amp; Interaction</string>
     <string name="settings_color_mode">Color mode</string>
     <string name="color_mode_system">Follow system</string>
     <string name="color_mode_light">Light</string>
