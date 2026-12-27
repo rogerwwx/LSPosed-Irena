@@ -58,10 +58,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -366,16 +365,13 @@ private fun MaterialScaleDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sliderState = rememberSliderState(
-        value = initialScale,
-        valueRange = AppThemeManager.MIN_PAGE_SCALE..AppThemeManager.MAX_PAGE_SCALE,
-    )
-
-    LaunchedEffect(sliderState.value) {
-        onDraftScaleChange(sliderState.value)
+    var currentScale by remember(initialScale) {
+        mutableFloatStateOf(
+            initialScale.coerceIn(AppThemeManager.MIN_PAGE_SCALE, AppThemeManager.MAX_PAGE_SCALE),
+        )
     }
 
-    val percent = ((sliderState.value * 100f).roundToInt())
+    val percent = ((currentScale * 100f).roundToInt())
         .coerceIn(
             (AppThemeManager.MIN_PAGE_SCALE * 100f).roundToInt(),
             (AppThemeManager.MAX_PAGE_SCALE * 100f).roundToInt(),
@@ -393,8 +389,16 @@ private fun MaterialScaleDialog(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                @Suppress("DEPRECATION")
                 Slider(
-                    state = sliderState,
+                    value = currentScale,
+                    onValueChange = { value ->
+                        val snapped = ((value * 100f).roundToInt() / 100f)
+                            .coerceIn(AppThemeManager.MIN_PAGE_SCALE, AppThemeManager.MAX_PAGE_SCALE)
+                        currentScale = snapped
+                        onDraftScaleChange(snapped)
+                    },
+                    valueRange = AppThemeManager.MIN_PAGE_SCALE..AppThemeManager.MAX_PAGE_SCALE,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -411,7 +415,7 @@ private fun MaterialScaleDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable {
-                            sliderState.value = 1.0f
+                            currentScale = 1.0f
                             onDraftScaleChange(1.0f)
                         },
                     )

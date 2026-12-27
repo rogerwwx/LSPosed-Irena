@@ -571,7 +571,6 @@ fun MainScreen(
                         },
                     ) { innerPadding ->
                         CompositionLocalProvider(
-                            LocalMainSnackbarHostState provides snackbarHostState,
                             LocalMainSnackbarController provides snackbarController,
                             LocalAppBackdrop provides null,
                         ) {
