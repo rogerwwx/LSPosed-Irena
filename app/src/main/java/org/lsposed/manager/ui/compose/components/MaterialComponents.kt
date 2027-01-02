@@ -17,6 +17,15 @@
 
 package org.lsposed.manager.ui.compose.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +49,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UnfoldMore
@@ -51,12 +63,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -66,21 +77,30 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
@@ -284,19 +304,24 @@ fun ExpressiveSectionTitle(
     )
 }
 
+private val SegmentedOuterRadius = 16.dp
+private val SegmentedInnerRadius = 5.dp
+private const val DisabledContentAlpha = 0.38f
+
 /**
- * M3 Expressive 圆角 `24.dp` 容器卡片（不可点击重载）。
+ * M3 Expressive 圆角 `16.dp` 容器卡片（不可点击重载，对齐官方 `TonalCard.kt`）。
  */
 @Composable
 fun TonalCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color = expressiveCardColor(),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.alpha(if (enabled) 1f else DisabledContentAlpha),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
@@ -307,29 +332,100 @@ fun TonalCard(
 }
 
 /**
- * M3 Expressive 圆角 `24.dp` 容器卡片（可点击重载）。
+ * M3 Expressive 圆角 `16.dp` 容器卡片（可点击/长按重载，对齐官方 `TonalCard.kt`）。
  */
 @Composable
 fun TonalCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color = expressiveCardColor(),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
+    val cardModifier = modifier.alpha(if (enabled) 1f else DisabledContentAlpha)
+    if (onLongClick != null) {
+        Surface(
+            modifier = cardModifier
+                .clip(shape)
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+            shape = shape,
+            color = containerColor,
             contentColor = contentColor,
-        ),
-        content = content,
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Card(
+            onClick = onClick,
+            modifier = cardModifier,
+            enabled = enabled,
+            shape = shape,
+            colors = CardDefaults.cardColors(
+                containerColor = containerColor,
+                contentColor = contentColor,
+            ),
+            content = content,
+        )
+    }
+}
+
+/**
+ * 计算与官方 `SegmentedList.kt` 一致的动态分段圆角（外圆角 `16.dp`、内圆角 `5.dp`）。
+ */
+@Composable
+fun rememberSegmentedShape(index: Int, count: Int): RoundedCornerShape {
+    val cornerSpec = remember { spring<Dp>(dampingRatio = 0.77f, stiffness = 800f) }
+    val topRadius by animateDpAsState(
+        targetValue = if (index <= 0) SegmentedOuterRadius else SegmentedInnerRadius,
+        animationSpec = cornerSpec,
+        label = "segmentedTopRadius",
     )
+    val bottomRadius by animateDpAsState(
+        targetValue = if (index >= count - 1) SegmentedOuterRadius else SegmentedInnerRadius,
+        animationSpec = cornerSpec,
+        label = "segmentedBottomRadius",
+    )
+    return RoundedCornerShape(
+        topStart = topRadius,
+        topEnd = topRadius,
+        bottomEnd = bottomRadius,
+        bottomStart = bottomRadius,
+    )
+}
+
+/**
+ * 对齐官方 `SegmentedList.kt` 的分段圆角容器，支持可选分组标题与 `2.dp` 项间距。
+ */
+@Composable
+fun SegmentedColumn(
+    title: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            content = content,
+        )
+    }
 }
 
 /**
@@ -350,7 +446,7 @@ fun SegmentedListGroup(
 }
 
 /**
- * 基于 STABLE `SegmentedListItem` 的通用分段列表行。
+ * 对齐官方 `SegmentedList.kt` 几何参数的通用分段列表行（`Surface` + STABLE `ListItem`）。
  */
 @Composable
 fun SegmentedListItemRow(
@@ -364,35 +460,90 @@ fun SegmentedListItemRow(
     enabled: Boolean = true,
     containerColor: Color = expressiveCardColor(),
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
+    isError: Boolean = false,
 ) {
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
-        modifier = modifier,
-        enabled = enabled,
-        leadingContent = leadingContent,
-        trailingContent = trailingContent,
-        supportingContent = if (!summary.isNullOrBlank()) {
-            {
+    val shape = rememberSegmentedShape(index = index, count = count)
+    val resolvedContainerColor = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        containerColor
+    }
+    val resolvedContentColor = when {
+        isError -> MaterialTheme.colorScheme.error
+        selected -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val resolvedSupportingColor = when {
+        isError -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+        selected -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val resolvedIconColor = when {
+        isError -> MaterialTheme.colorScheme.error
+        selected -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            enabled = enabled,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            onClick = onClick,
+        )
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else DisabledContentAlpha)
+            .clip(shape)
+            .then(clickModifier),
+        shape = shape,
+        color = resolvedContainerColor,
+        contentColor = resolvedContentColor,
+    ) {
+        ListItem(
+            enabled = enabled,
+            leadingContent = leadingContent,
+            trailingContent = trailingContent,
+            supportingContent = if (!summary.isNullOrBlank()) {
+                {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = resolvedSupportingColor,
+                    )
+                }
+            } else {
+                null
+            },
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = resolvedContentColor,
+                leadingContentColor = resolvedIconColor,
+                trailingContentColor = resolvedIconColor,
+                supportingContentColor = resolvedSupportingColor,
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = resolvedContentColor,
+                disabledLeadingContentColor = resolvedIconColor,
+                disabledTrailingContentColor = resolvedIconColor,
+                disabledSupportingContentColor = resolvedSupportingColor,
+            ),
+            content = {
                 Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-            }
-        } else {
-            null
-        },
-        colors = ListItemDefaults.segmentedColors(
-            containerColor = containerColor,
-        ),
-        content = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        },
-    )
+            },
+        )
+    }
 }
 
 /**
@@ -569,19 +720,30 @@ fun MaterialDropdownItem(
                                         showDialog = false
                                     },
                                 )
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = null,
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.weight(1f),
                             )
+                            if (selected) {
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -640,6 +802,106 @@ fun ExpressiveConfirmDialog(
             }
         },
     )
+}
+
+/**
+ * 对齐官方 `ExpressiveSearchBar.kt` 的弹簧动画搜索栏，展开时自动聚焦输入框。
+ */
+@Composable
+fun ExpressiveSearchBar(
+    visible: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(
+            animationSpec = spring<Float>(dampingRatio = 0.75f, stiffness = 400f),
+        ) + expandVertically(
+            animationSpec = spring<IntSize>(dampingRatio = 1f, stiffness = 1500f),
+        ),
+        exit = fadeOut(
+            animationSpec = spring<Float>(dampingRatio = 0.75f, stiffness = 400f),
+        ) + shrinkVertically(
+            animationSpec = spring<IntSize>(dampingRatio = 1f, stiffness = 1500f),
+        ),
+    ) {
+        LaunchedEffect(Unit) {
+            runCatching { focusRequester.requestFocus() }
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (query.isNotEmpty()) {
+                            onQueryChange("")
+                        } else {
+                            onClose()
+                        }
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.collapse),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -714,7 +976,7 @@ fun ExpressiveSearchField(
 }
 
 /**
- * M3 Expressive 胶囊状态徽章。
+ * M3 Expressive 状态标签徽章（对齐官方 Material `StatusTag`：`4.dp` 圆角、`6.dp / 2.dp` 内距）。
  */
 @Composable
 fun ExpressiveStatusBadge(
@@ -725,7 +987,7 @@ fun ExpressiveStatusBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = RoundedCornerShape(4.dp),
         color = containerColor,
         contentColor = contentColor,
     ) {
@@ -734,7 +996,7 @@ fun ExpressiveStatusBadge(
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
@@ -792,6 +1054,7 @@ fun ExpressiveTabRow(
     modifier: Modifier = Modifier,
     containerColor: Color = Color.Transparent,
 ) {
+    val haptic = LocalHapticFeedback.current
     PrimaryTabRow(
         selectedTabIndex = selectedTabIndex,
         modifier = modifier,
@@ -800,7 +1063,10 @@ fun ExpressiveTabRow(
         tabs.forEachIndexed { index, label ->
             Tab(
                 selected = index == selectedTabIndex,
-                onClick = { onSelect(index) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(index)
+                },
                 text = {
                     Text(
                         text = label,

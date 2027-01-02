@@ -17,7 +17,6 @@
 
 package org.lsposed.manager.ui.compose.screen.logs
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -34,30 +33,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Article
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.VerticalAlignBottom
-import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,22 +94,30 @@ import kotlinx.coroutines.launch
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.components.ExpressiveConfirmDialog
 import org.lsposed.manager.ui.compose.components.ExpressiveEmptyState
+import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
-import org.lsposed.manager.ui.compose.components.ExpressiveSearchField
-import org.lsposed.manager.ui.compose.components.ExpressiveSmallTopAppBar
-import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
+import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveTabRow
-import org.lsposed.manager.ui.compose.components.TonalCard
 import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
+private val MaterialLogInfoColor = Color(0xFF81C784)
+private val MaterialLogWarnColor = Color(0xFFFFB74D)
+private val MaterialLogDebugColor = Color(0xFF69C0FF)
+private val MaterialLogErrorColor = Color(0xFFE57373)
+private val MaterialLogRemoteColor = Color(0xFF7E57C2)
+
+/**
+ * Material 3 Expressive 皮肤日志页面：对齐官方 `LogsScreenMaterial` 高密度工具顶栏（无底部 FAB），
+ * 直接平铺搜索、筛选、导出与分组溢出菜单，解析日志使用全宽分隔行。
+ */
 @Composable
 internal fun LogsMaterial(
     state: LogsUiState,
     actions: LogsUiActions,
 ) {
     val semanticColors = LocalSemanticColors.current
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val pullToRefreshState = rememberPullToRefreshState()
 
     val baseSurface = expressiveSurfaceColor()
@@ -135,7 +138,7 @@ internal fun LogsMaterial(
                     .fillMaxWidth()
                     .background(headerBg),
             ) {
-                ExpressiveSmallTopAppBar(
+                ExpressiveLargeTopAppBar(
                     title = stringResource(R.string.Logs),
                     subtitle = state.subtitle,
                     onBack = actions.onBack,
@@ -145,20 +148,51 @@ internal fun LogsMaterial(
                     actions = {
                         IconButton(onClick = actions.onToggleSearch) {
                             Icon(
-                                imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                                imageVector = if (state.searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
                                 contentDescription = stringResource(R.string.Logs),
                             )
                         }
+                        Box {
+                            IconButton(onClick = { actions.onShowFilterMenuChange(true) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.FilterList,
+                                    contentDescription = stringResource(R.string.logs_level_all),
+                                    tint = if (state.levelFilter != LogLevelFilter.All) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = state.showFilterMenu,
+                                onDismissRequest = { actions.onShowFilterMenuChange(false) },
+                            ) {
+                                LogLevelFilter.entries.forEach { filter ->
+                                    val label = if (filter == LogLevelFilter.All) {
+                                        stringResource(R.string.logs_level_all)
+                                    } else {
+                                        filter.code.orEmpty()
+                                    }
+                                    LogDropdownItemMaterial(
+                                        title = label,
+                                        icon = null,
+                                        checked = state.levelFilter == filter,
+                                        onClick = { actions.onSelectLevelFilter(filter) },
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = actions.onExportLogs) {
                             Icon(
-                                imageVector = Icons.Rounded.Save,
+                                imageVector = Icons.Filled.Download,
                                 contentDescription = stringResource(R.string.menuSaveToSd),
                             )
                         }
                         Box {
                             IconButton(onClick = { actions.onShowMenuChange(true) }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
+                                    imageVector = Icons.Filled.MoreVert,
                                     contentDescription = null,
                                 )
                             }
@@ -187,7 +221,7 @@ internal fun LogsMaterial(
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 LogDropdownItemMaterial(
                                     title = stringResource(R.string.menuReload),
-                                    icon = Icons.Rounded.Refresh,
+                                    icon = Icons.Filled.Refresh,
                                     checked = false,
                                     onClick = {
                                         actions.onShowMenuChange(false)
@@ -196,7 +230,7 @@ internal fun LogsMaterial(
                                 )
                                 LogDropdownItemMaterial(
                                     title = stringResource(R.string.scroll_top),
-                                    icon = Icons.Rounded.VerticalAlignTop,
+                                    icon = Icons.Filled.VerticalAlignTop,
                                     checked = false,
                                     onClick = {
                                         actions.onShowMenuChange(false)
@@ -205,7 +239,7 @@ internal fun LogsMaterial(
                                 )
                                 LogDropdownItemMaterial(
                                     title = stringResource(R.string.scroll_bottom),
-                                    icon = Icons.Rounded.VerticalAlignBottom,
+                                    icon = Icons.Filled.VerticalAlignBottom,
                                     checked = false,
                                     onClick = {
                                         actions.onShowMenuChange(false)
@@ -215,7 +249,7 @@ internal fun LogsMaterial(
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 LogDropdownItemMaterial(
                                     title = stringResource(R.string.menuClearLog),
-                                    icon = Icons.Rounded.Delete,
+                                    icon = Icons.Filled.Delete,
                                     checked = false,
                                     isDestructive = true,
                                     onClick = {
@@ -228,79 +262,25 @@ internal fun LogsMaterial(
                     },
                 )
 
+                ExpressiveSearchBar(
+                    visible = state.searchExpanded,
+                    query = state.searchQuery,
+                    onQueryChange = actions.onSearchQueryChange,
+                    onClose = {
+                        if (state.searchExpanded) {
+                            actions.onToggleSearch()
+                        }
+                    },
+                    placeholder = stringResource(R.string.Logs),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+
                 ExpressiveTabRow(
                     selectedTabIndex = state.selectedTab,
                     tabs = state.tabs,
                     onSelect = actions.onSelectTab,
                     containerColor = Color.Transparent,
                 )
-
-                AnimatedVisibility(visible = state.searchExpanded) {
-                    ExpressiveSearchField(
-                        query = state.searchQuery,
-                        onQueryChange = actions.onSearchQueryChange,
-                        placeholder = stringResource(R.string.Logs),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LogLevelFilter.entries.forEach { filter ->
-                        val label = if (filter == LogLevelFilter.All) {
-                            stringResource(R.string.logs_level_all)
-                        } else {
-                            filter.code.orEmpty()
-                        }
-                        FilterChip(
-                            selected = state.levelFilter == filter,
-                            onClick = { actions.onSelectLevelFilter(filter) },
-                            label = {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                )
-                            },
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(2.dp))
-                    FilterChip(
-                        selected = state.parsedView,
-                        onClick = actions.onToggleParsedView,
-                        label = {
-                            Text(
-                                text = if (state.parsedView) {
-                                    stringResource(R.string.logs_parsed_view)
-                                } else {
-                                    stringResource(R.string.logs_raw_view)
-                                },
-                                maxLines = 1,
-                            )
-                        },
-                    )
-                }
-            }
-        },
-        floatingActionButton = {
-            if (state.totalItemCount > 0) {
-                FloatingActionButton(onClick = actions.onFabScrollToggle) {
-                    Icon(
-                        imageVector = if (state.isNearBottom) {
-                            Icons.Rounded.KeyboardArrowUp
-                        } else {
-                            Icons.Rounded.KeyboardArrowDown
-                        },
-                        contentDescription = stringResource(
-                            if (state.isNearBottom) R.string.scroll_top else R.string.scroll_bottom,
-                        ),
-                    )
-                }
             }
         },
     ) { innerPadding ->
@@ -338,17 +318,47 @@ internal fun LogsMaterial(
                             .fillMaxSize()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
-                            top = 10.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 92.dp,
-                            start = 16.dp,
-                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 24.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (state.parsedView) 10.dp else 2.dp),
                     ) {
+                        if (state.levelFilter != LogLevelFilter.All) {
+                            item(key = "active_filter") {
+                                Surface(
+                                    onClick = { actions.onSelectLevelFilter(LogLevelFilter.All) },
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = state.levelFilter.code.orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.logs_level_all),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (state.verbose && !state.loadedLogs.verboseEnabled) {
                             item(key = "verbose_notice") {
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
                                     shape = RoundedCornerShape(16.dp),
                                     color = semanticColors.noticeCardBg,
                                 ) {
@@ -381,7 +391,7 @@ internal fun LogsMaterial(
                                     text = "… showing latest $MAX_LOG_LINES lines",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                 )
                             }
                         }
@@ -400,16 +410,16 @@ internal fun LogsMaterial(
                                     text = stringResource(R.string.logs_copy_hint),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                 )
                             }
                             itemsIndexed(
                                 items = state.filteredEntries,
                                 key = { _, entry -> entry.id },
-                            ) { _, entry ->
+                            ) { index, entry ->
                                 if (entry.isParsedHeader) {
                                     val isExpanded = state.expandedEntries[entry.id] == true
-                                    ParsedLogCardMaterial(
+                                    ParsedLogRowMaterial(
                                         entry = entry,
                                         expanded = isExpanded,
                                         wordWrap = state.wordWrap,
@@ -422,6 +432,11 @@ internal fun LogsMaterial(
                                         text = entry.rawText,
                                         wordWrap = state.wordWrap,
                                         onHoldCopy = { actions.onCopyEntry(entry.rawText) },
+                                    )
+                                }
+                                if (index < state.filteredEntries.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                     )
                                 }
                             }
@@ -456,30 +471,31 @@ internal fun LogsMaterial(
 }
 
 @Composable
-private fun ParsedLogCardMaterial(
+private fun ParsedLogRowMaterial(
     entry: LogEntry,
     expanded: Boolean,
     wordWrap: Boolean,
     onToggleExpand: () -> Unit,
     onHoldCopy: () -> Unit,
 ) {
-    val semanticColors = LocalSemanticColors.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val holdProgress = remember(entry.id) { Animatable(0f) }
     var holdAnimJob by remember(entry.id) { mutableStateOf<Job?>(null) }
 
-    val (badgeBg, badgeFg) = when (entry.level) {
-        "E", "F" -> semanticColors.errorCardBg to semanticColors.errorCardContent
-        "W" -> semanticColors.noticeCardBg to semanticColors.noticeCardContent
-        "I" -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+    val badgeColor = when (entry.level) {
+        "E", "F" -> MaterialLogErrorColor
+        "W" -> MaterialLogWarnColor
+        "I" -> MaterialLogInfoColor
+        else -> MaterialLogDebugColor
     }
 
-    TonalCard(
-        shape = RoundedCornerShape(16.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f * holdProgress.value),
+            )
             .pointerInput(entry.id) {
                 detectLongHoldCopy(
                     onHoldStart = {
@@ -509,80 +525,116 @@ private fun ParsedLogCardMaterial(
                 )
             },
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.09f * holdProgress.value),
-                ),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (!entry.level.isNullOrEmpty()) {
-                        ExpressiveStatusBadge(
-                            text = entry.level,
-                            containerColor = badgeBg,
-                            contentColor = badgeFg,
+                if (!entry.level.isNullOrEmpty()) {
+                    LevelBadgeMaterial(
+                        letter = entry.level,
+                        color = badgeColor,
+                    )
+                }
+                if (entry.uid == "0") {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialLogRemoteColor)
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "UID 0",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
                         )
                     }
-                    Text(
-                        text = "${entry.tag} (${entry.uid}:${entry.pid})",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = entry.time,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
                 }
-
-                if (entry.message.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val textModifier = if (wordWrap) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                    }
-                    Text(
-                        text = entry.message,
-                        modifier = textModifier,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            lineHeight = 17.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        softWrap = wordWrap,
-                        maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_MAX_LINES,
-                        overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = "${entry.tag} (${entry.uid}:${entry.pid})",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = entry.time,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
 
-            if (holdProgress.value > 0f) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(holdProgress.value)
-                        .height(3.dp)
-                        .background(MaterialTheme.colorScheme.primary),
+            if (entry.message.isNotEmpty()) {
+                val textModifier = if (wordWrap) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                }
+                Text(
+                    text = entry.message,
+                    modifier = textModifier,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        lineHeight = 18.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    softWrap = wordWrap,
+                    maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_MAX_LINES,
+                    overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                 )
             }
         }
+
+        if (holdProgress.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(holdProgress.value)
+                    .height(3.dp)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LevelBadgeMaterial(
+    letter: String,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(14.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 10.sp,
+            ),
+            color = Color(0xFF1A1A1A),
+            maxLines = 1,
+        )
     }
 }
 
@@ -601,7 +653,6 @@ private fun RawLogLineItemMaterial(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
             .background(
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.12f * holdProgress.value),
             )
@@ -633,7 +684,7 @@ private fun RawLogLineItemMaterial(
                     onShortTap = {},
                 )
             }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
     ) {
         val textModifier = if (wordWrap) {
             Modifier.fillMaxWidth()
@@ -645,9 +696,10 @@ private fun RawLogLineItemMaterial(
         Text(
             text = text,
             modifier = textModifier,
-            style = MaterialTheme.typography.labelSmall.copy(
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 13.sp,
                 fontFamily = FontFamily.Monospace,
-                lineHeight = 15.sp,
+                lineHeight = 18.sp,
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             softWrap = wordWrap,
@@ -699,7 +751,7 @@ private fun LogDropdownItemMaterial(
         trailingIcon = if (checked) {
             {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),

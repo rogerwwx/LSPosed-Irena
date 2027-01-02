@@ -33,7 +33,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
@@ -47,6 +48,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.IconButton as MaterialIconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold as MaterialScaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -285,7 +287,7 @@ fun MainScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWideScreen = maxWidth >= 600.dp
+        val isWideScreen = maxWidth >= 840.dp
 
         when (themeState.uiMode) {
             UiMode.Miuix -> {
@@ -467,6 +469,7 @@ fun MainScreen(
                     Row(modifier = Modifier.fillMaxSize()) {
                         WideNavigationRail(
                             state = railState,
+                            contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp),
                             header = {
                                 MaterialIconButton(
                                     onClick = {
@@ -476,9 +479,9 @@ fun MainScreen(
                                 ) {
                                     MaterialIcon(
                                         imageVector = if (railExpanded) {
-                                            Icons.AutoMirrored.Rounded.MenuOpen
+                                            Icons.AutoMirrored.Filled.MenuOpen
                                         } else {
-                                            Icons.Rounded.Menu
+                                            Icons.Filled.Menu
                                         },
                                         contentDescription = null,
                                     )
@@ -540,7 +543,9 @@ fun MainScreen(
                         containerColor = expressiveSurfaceColor(),
                         snackbarHost = { MaterialSnackbarHost(materialSnackbarHostState) },
                         bottomBar = {
-                            ShortNavigationBar {
+                            ShortNavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
                                 visibleTabs.forEachIndexed { index, meta ->
                                     val selected = pagerState.currentPage == index
                                     val label = stringResource(meta.labelRes)

@@ -376,7 +376,7 @@ private fun InlineHookAppRowCardMiuix(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         showIndication = enabled,
         onClick = if (enabled) onToggle else null,
     ) {

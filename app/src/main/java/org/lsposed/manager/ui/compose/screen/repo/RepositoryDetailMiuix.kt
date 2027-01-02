@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.Composable
@@ -126,13 +127,11 @@ internal fun RepositoryDetailMiuix(
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = true,
                     actions = {
-                        IconButton(
-                            onClick = {
-                                actions.onOpenUrl("https://modules.lsposed.org/module/${state.packageName}")
-                            },
-                        ) {
+                        val repoPageUrl = currentModule?.url?.takeIf { it.isNotBlank() }
+                            ?: "https://modules.lsposed.org/module/${state.packageName}"
+                        IconButton(onClick = { actions.onOpenUrl(repoPageUrl) }) {
                             Icon(
-                                imageVector = Icons.Rounded.OpenInBrowser,
+                                imageVector = Icons.Rounded.Link,
                                 contentDescription = stringResource(R.string.menu_open_in_browser),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -201,20 +200,14 @@ internal fun RepositoryDetailMiuix(
                     HorizontalPager(
                         state = state.pagerState,
                         modifier = backdropModifier,
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = 0,
                     ) { page ->
                         when (page) {
-                            TAB_INFO -> ModuleInfoTabMiuix(
-                                module = currentModule,
-                                packageName = state.packageName,
-                                contentPadding = innerPadding,
-                                nestedScrollConnection = scrollBehavior.nestedScrollConnection,
-                                onOpenUrl = actions.onOpenUrl,
-                            )
-
                             TAB_README -> ModuleReadmeTabMiuix(
+                                packageName = state.packageName,
                                 module = currentModule,
                                 isDetailLoading = state.isDetailLoading,
+                                isPageVisible = state.pagerState.currentPage == TAB_README,
                                 contentPadding = innerPadding,
                                 nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                                 onOpenUrl = actions.onOpenUrl,
@@ -227,6 +220,14 @@ internal fun RepositoryDetailMiuix(
                                 contentPadding = innerPadding,
                                 nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                                 onLoadMore = actions.onLoadMoreReleases,
+                                onOpenUrl = actions.onOpenUrl,
+                            )
+
+                            TAB_INFO -> ModuleInfoTabMiuix(
+                                module = currentModule,
+                                packageName = state.packageName,
+                                contentPadding = innerPadding,
+                                nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                                 onOpenUrl = actions.onOpenUrl,
                             )
                         }
@@ -468,7 +469,7 @@ private fun InfoLinkRowMiuix(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -476,7 +477,7 @@ private fun InfoLinkRowMiuix(
             imageVector = icon,
             contentDescription = null,
             tint = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(24.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -498,8 +499,10 @@ private fun InfoLinkRowMiuix(
 
 @Composable
 private fun ModuleReadmeTabMiuix(
+    packageName: String,
     module: OnlineModule,
     isDetailLoading: Boolean,
+    isPageVisible: Boolean,
     contentPadding: PaddingValues,
     nestedScrollConnection: NestedScrollConnection,
     onOpenUrl: (String) -> Unit,
@@ -507,6 +510,8 @@ private fun ModuleReadmeTabMiuix(
     val scrollState = rememberScrollState()
     val rawReadme = module.readmeHTML?.takeIf { it.isNotBlank() }
         ?: module.readme?.takeIf { it.isNotBlank() }
+    val repoPageUrl = module.url?.takeIf { it.isNotBlank() }
+        ?: "https://modules.lsposed.org/module/$packageName"
 
     when {
         rawReadme == null && isDetailLoading -> {
@@ -557,13 +562,37 @@ private fun ModuleReadmeTabMiuix(
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     RepoReadmeWebView(
+                        moduleKey = packageName,
                         rawReadme = rawReadme,
                         scrollState = scrollState,
+                        textColor = MiuixTheme.colorScheme.onSurface,
+                        linkColor = MiuixTheme.colorScheme.primary,
+                        isPageVisible = isPageVisible,
                         modifier = Modifier.fillMaxWidth(),
                         onOpenUrl = onOpenUrl,
+                        fallbackContent = { annotated ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                TextButton(
+                                    text = stringResource(R.string.menu_open_in_browser),
+                                    onClick = { onOpenUrl(repoPageUrl) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                                Text(
+                                    text = annotated,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
                     )
                 }
             }
@@ -619,13 +648,13 @@ private fun ModuleReleasesTabMiuix(
             start = 12.dp,
             end = 12.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (releases.isEmpty() && releasesLoaded) {
             item(key = "empty") {
                 EmptyStateView(
                     icon = Icons.Rounded.Inventory2,
-                    title = stringResource(R.string.list_empty),
+                    title = stringResource(R.string.module_release_no_more),
                 )
             }
         } else {
@@ -807,16 +836,10 @@ private fun ReleaseAssetRowMiuix(
             .clickable(enabled = !asset.downloadUrl.isNullOrBlank()) {
                 asset.downloadUrl?.let(onOpenUrl)
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Download,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = asset.name.orEmpty(),
@@ -830,6 +853,21 @@ private fun ReleaseAssetRowMiuix(
                 text = "$sizeStr · $countStr",
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Box(
+            modifier = Modifier.size(35.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Download,
+                contentDescription = null,
+                tint = if (!asset.downloadUrl.isNullOrBlank()) {
+                    MiuixTheme.colorScheme.primary
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
+                },
+                modifier = Modifier.size(20.dp),
             )
         }
     }

@@ -17,7 +17,6 @@
 
 package org.lsposed.manager.ui.compose.screen.repo
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,28 +26,25 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,7 +74,8 @@ import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.components.ExpressiveEmptyState
 import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
-import org.lsposed.manager.ui.compose.components.ExpressiveSearchField
+import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
+import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveSmallTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.TonalCard
@@ -111,7 +108,7 @@ internal fun RepositoryMaterial(
     val topBarActions: @Composable RowScope.() -> Unit = {
         IconButton(onClick = actions.onToggleSearch) {
             Icon(
-                imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                imageVector = if (state.searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
                 contentDescription = stringResource(R.string.module_repo),
             )
         }
@@ -119,7 +116,7 @@ internal fun RepositoryMaterial(
         Box {
             IconButton(onClick = { actions.onShowSortMenuChange(true) }) {
                 Icon(
-                    imageVector = Icons.Rounded.SwapVert,
+                    imageVector = Icons.AutoMirrored.Filled.Sort,
                     contentDescription = stringResource(R.string.menu_sort),
                 )
             }
@@ -156,94 +153,7 @@ internal fun RepositoryMaterial(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = baseSurface,
-        snackbarHost = { SnackbarHost(state.snackbarController.materialHostState) },
-        contentWindowInsets = if (state.standalone) {
-            WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        } else {
-            WindowInsets(0, 0, 0, 0)
-        },
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerBg),
-            ) {
-                if (state.standalone) {
-                    ExpressiveSmallTopAppBar(
-                        title = stringResource(R.string.module_repo),
-                        subtitle = state.subtitle,
-                        onBack = actions.onBack,
-                        actions = topBarActions,
-                        scrollBehavior = scrollBehavior,
-                        containerColor = baseSurface,
-                        scrolledContainerColor = scrolledSurface,
-                    )
-                } else {
-                    ExpressiveLargeTopAppBar(
-                        title = stringResource(R.string.module_repo),
-                        subtitle = state.subtitle,
-                        actions = topBarActions,
-                        scrollBehavior = scrollBehavior,
-                        containerColor = baseSurface,
-                        scrolledContainerColor = scrolledSurface,
-                    )
-                }
-
-                AnimatedVisibility(visible = state.searchExpanded) {
-                    ExpressiveSearchField(
-                        query = state.searchQuery,
-                        onQueryChange = actions.onSearchQueryChange,
-                        placeholder = stringResource(R.string.module_repo),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FilterList,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    RepoChannel.entries.forEach { channel ->
-                        val selected = channel in state.selectedChannels
-                        val label = state.channelLabels.getOrElse(channel.index) { channel.name }
-                        FilterChip(
-                            selected = selected,
-                            onClick = { actions.onToggleChannelFilter(channel) },
-                            label = {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                )
-                            },
-                            leadingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
+    val scaffoldContent: @Composable (PaddingValues) -> Unit = { innerPadding ->
         val bottomSpace = if (state.standalone) {
             innerPadding.calculateBottomPadding() + 16.dp
         } else {
@@ -286,7 +196,7 @@ internal fun RepositoryMaterial(
                             .fillMaxSize()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
-                            top = 12.dp,
+                            top = 8.dp,
                             bottom = bottomSpace,
                             start = 16.dp,
                             end = 16.dp,
@@ -308,12 +218,12 @@ internal fun RepositoryMaterial(
                             .fillMaxSize()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
-                            top = 12.dp,
+                            top = 8.dp,
                             bottom = bottomSpace,
                             start = 16.dp,
                             end = 16.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp),
                     ) {
                         items(
                             items = state.filteredItems,
@@ -333,6 +243,108 @@ internal fun RepositoryMaterial(
                 }
             }
         }
+    }
+
+    val topBarContent: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerBg),
+        ) {
+            if (state.standalone) {
+                ExpressiveSmallTopAppBar(
+                    title = stringResource(R.string.module_repo),
+                    subtitle = state.subtitle,
+                    onBack = actions.onBack,
+                    actions = topBarActions,
+                    scrollBehavior = scrollBehavior,
+                    containerColor = baseSurface,
+                    scrolledContainerColor = scrolledSurface,
+                )
+            } else {
+                ExpressiveLargeTopAppBar(
+                    title = stringResource(R.string.module_repo),
+                    subtitle = state.subtitle,
+                    actions = topBarActions,
+                    scrollBehavior = scrollBehavior,
+                    containerColor = baseSurface,
+                    scrolledContainerColor = scrolledSurface,
+                )
+            }
+
+            ExpressiveSearchBar(
+                visible = state.searchExpanded,
+                query = state.searchQuery,
+                onQueryChange = actions.onSearchQueryChange,
+                onClose = {
+                    if (state.searchExpanded) {
+                        actions.onToggleSearch()
+                    }
+                },
+                placeholder = stringResource(R.string.module_repo),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FilterList,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                RepoChannel.entries.forEach { channel ->
+                    val selected = channel in state.selectedChannels
+                    val label = state.channelLabels.getOrElse(channel.index) { channel.name }
+                    FilterChip(
+                        selected = selected,
+                        onClick = { actions.onToggleChannelFilter(channel) },
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                            )
+                        },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (state.standalone) {
+        ExpressiveScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = baseSurface,
+            snackbarHost = { SnackbarHost(state.snackbarController.materialHostState) },
+            topBar = topBarContent,
+            content = scaffoldContent,
+        )
+    } else {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = baseSurface,
+            snackbarHost = { SnackbarHost(state.snackbarController.materialHostState) },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = topBarContent,
+            content = scaffoldContent,
+        )
     }
 }
 
@@ -457,7 +469,7 @@ private fun RepoModuleCardMaterial(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Star,
+                                imageVector = Icons.Filled.Star,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp),
@@ -497,7 +509,7 @@ private fun RepoSortDropdownItem(
         trailingIcon = if (selected) {
             {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),

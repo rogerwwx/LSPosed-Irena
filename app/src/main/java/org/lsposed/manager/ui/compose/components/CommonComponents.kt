@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -359,7 +360,7 @@ fun AppIconImage(
 }
 
 /**
- * 简洁胶囊状态徽章。
+ * 简洁状态标签徽章（对齐官方 Miuix `StatusTag`：`6.dp` 圆角、`4.dp / 2.dp` 内距）。
  */
 @Composable
 fun StatusBadge(
@@ -370,9 +371,9 @@ fun StatusBadge(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(6.dp))
             .background(containerColor)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -488,7 +489,10 @@ fun MiuixSearchField(
     TextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp),
+        cornerRadius = 22.dp,
         label = placeholder,
         useLabelAsPlaceholder = true,
         singleLine = true,

@@ -20,12 +20,14 @@ package org.lsposed.manager.ui.compose.screen.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,32 +38,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Gesture
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material.icons.rounded.Swipe
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.ViewCarousel
-import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,12 +54,11 @@ import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.components.LSPosedConfirmDialog
 import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
-import org.lsposed.manager.ui.compose.components.StatusBadge
 import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
 import org.lsposed.manager.ui.compose.theme.AccentColorOption
 import org.lsposed.manager.ui.compose.theme.AppThemeManager
+import org.lsposed.manager.ui.compose.theme.DarkThemeMode
 import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
-import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -83,7 +67,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -94,8 +77,11 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
+private val ClassicXiaomiBlue = Color(0xFF406EFF)
+
 /**
- * 主题设置 Miuix 皮肤视图。
+ * 主题设置 Miuix 皮肤视图（严格对齐官方 `ThemeSettingsScreenMiuix` 4 分组 + 顶部双列手机插画预览，
+ * 且保留「界面风格」开关）。
  */
 @Composable
 internal fun ThemeSettingsMiuix(
@@ -105,6 +91,18 @@ internal fun ThemeSettingsMiuix(
     val themeState = state.themeState
     val backdrop = rememberSafeBackdrop(themeState.enableBlur)
     val scrollBehavior = MiuixScrollBehavior()
+    val systemDark = isSystemInDarkTheme()
+
+    val isDarkSelected = when (themeState.darkThemeMode) {
+        DarkThemeMode.Light -> false
+        DarkThemeMode.Dark -> true
+        DarkThemeMode.System -> systemDark
+    }
+    val previewAccentColor = if (themeState.isMonetMode) {
+        themeState.effectiveKeyColor ?: MiuixTheme.colorScheme.primary
+    } else {
+        ClassicXiaomiBlue
+    }
 
     CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
         Scaffold(
@@ -129,50 +127,35 @@ internal fun ThemeSettingsMiuix(
                     top = innerPadding.calculateTopPadding() + 8.dp,
                     bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 顶部实时预览区
-                item(key = "header_preview") {
-                    SmallTitle(text = stringResource(R.string.theme_preview_title))
-                }
-                item(key = "card_preview") {
-                    MiuixThemeLivePreviewCard()
+                // Group 1: 顶部独有双列迷你手机插画预览（浅色 / 深色）
+                item(key = "themePreviews") {
+                    ThemeModePreviews(
+                        isDarkSelected = isDarkSelected,
+                        accentColor = previewAccentColor,
+                        pureBlack = themeState.pureBlack,
+                        onSelectLight = { actions.onSelectDarkMode(1) },
+                        onSelectDark = { actions.onSelectDarkMode(2) },
+                    )
                 }
 
-                // 界面风格（最顶部独立设置项）
-                item(key = "card_ui_style") {
+                // Group 2: 色彩偏好（单张纯净无左侧图标 Miuix Card）
+                item(key = "themePreferences") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         OverlayDropdownPreference(
                             items = state.uiModeLabels,
                             selectedIndex = state.selectedUiModeIndex,
                             title = stringResource(R.string.settings_ui_style),
                             summary = stringResource(R.string.settings_ui_style_summary),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.Style) },
                             onSelectedIndexChange = actions.onSelectUiMode,
                         )
-                    }
-                }
-
-                // 深浅与色彩分组
-                item(key = "header_colors") {
-                    SmallTitle(text = stringResource(R.string.settings_group_theme))
-                }
-                item(key = "card_colors") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         OverlayDropdownPreference(
                             items = state.darkModeLabels,
                             selectedIndex = state.selectedDarkModeIndex,
                             title = stringResource(R.string.settings_dark_mode),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.ColorLens) },
                             onSelectedIndexChange = actions.onSelectDarkMode,
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            checked = themeState.pureBlack,
-                            onCheckedChange = actions.onTogglePureBlack,
-                            title = stringResource(R.string.settings_pure_black),
-                            summary = stringResource(R.string.settings_pure_black_summary),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.DarkMode) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
@@ -180,65 +163,52 @@ internal fun ThemeSettingsMiuix(
                             onCheckedChange = actions.onToggleMonet,
                             title = stringResource(R.string.settings_enable_monet),
                             summary = stringResource(R.string.settings_enable_monet_summary),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.Palette) },
                         )
-                    }
-                }
 
-                // 仅在启用 Monet 动态取色时展示 17 色强调色网格
-                if (state.showAccentGrid) {
-                    item(key = "header_accent") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SmallTitle(
-                                text = stringResource(R.string.settings_accent_color),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = stringResource(state.selectedAccentLabelRes),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    item(key = "card_accent") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        // 仅当开启 Monet 时显示 17 色强调色网格
+                        if (state.showAccentGrid) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_accent_color),
+                                    style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.Medium),
+                                    color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                )
+                                Text(
+                                    text = stringResource(state.selectedAccentLabelRes),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
                             MiuixAccentColorGrid(
                                 selectedKey = themeState.keyColorIndex,
                                 defaultLabelRes = state.defaultAccentLabelRes,
                                 onSelect = actions.onSelectAccentKey,
                             )
                         }
-                    }
-                    if (state.showWallpaperHint) {
-                        item(key = "wallpaper_hint") {
+
+                        if (state.showWallpaperHint) {
                             Text(
                                 text = stringResource(R.string.settings_monet_wallpaper_hint),
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                             )
                         }
-                    }
-                }
 
-                // 仅在选择自定义种子色时展示调色板风格（全部 10 项）与色彩规范
-                if (state.showPaletteAndSpec) {
-                    item(key = "header_advanced") {
-                        SmallTitle(text = stringResource(R.string.theme_advanced_colors))
-                    }
-                    item(key = "card_advanced") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        // 仅当开启 Monet 且选了自定义强调色时显示调色板风格（10 种）+ 色彩规范
+                        if (state.showPaletteAndSpec) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             OverlayDropdownPreference(
                                 items = state.paletteLabels,
                                 selectedIndex = state.selectedPaletteIndex,
                                 title = stringResource(R.string.settings_palette_style),
-                                startAction = { MiuixThemeItemIcon(Icons.Rounded.AutoAwesome) },
                                 onSelectedIndexChange = actions.onSelectPaletteStyle,
                             )
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -246,18 +216,25 @@ internal fun ThemeSettingsMiuix(
                                 items = state.colorSpecLabels,
                                 selectedIndex = state.selectedSpecIndex,
                                 title = stringResource(R.string.settings_color_spec),
-                                startAction = { MiuixThemeItemIcon(Icons.Rounded.Tune) },
                                 onSelectedIndexChange = actions.onSelectColorSpec,
                             )
                         }
+
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            checked = themeState.pureBlack,
+                            onCheckedChange = actions.onTogglePureBlack,
+                            title = stringResource(R.string.settings_pure_black),
+                            summary = stringResource(R.string.settings_pure_black_summary),
+                        )
                     }
                 }
 
-                // 显示与交互分组
-                item(key = "header_interaction") {
+                // Group 3: 界面（模糊 + 界面缩放）
+                item(key = "interfaceHeader") {
                     SmallTitle(text = stringResource(R.string.settings_group_interaction))
                 }
-                item(key = "card_interaction") {
+                item(key = "interface") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         SwitchPreference(
                             checked = state.blurSupported && themeState.enableBlur,
@@ -265,16 +242,28 @@ internal fun ThemeSettingsMiuix(
                             title = stringResource(R.string.settings_enable_blur),
                             summary = stringResource(R.string.settings_enable_blur_summary),
                             enabled = state.blurSupported,
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.BlurOn) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        ArrowPreference(
+                            title = stringResource(R.string.settings_page_scale),
+                            summary = stringResource(R.string.settings_page_scale_summary, state.scalePercent),
+                            onClick = actions.onOpenScaleDialog,
+                        )
+                    }
+                }
+
+                // Group 4: 导航（液态玻璃底栏 + 导航栏角标 + 侧滑返回 + 预测性返回）
+                item(key = "navigationHeader") {
+                    SmallTitle(text = stringResource(R.string.settings_group_bottom_bar))
+                }
+                item(key = "navigation") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
                         SwitchPreference(
                             checked = themeState.glassBottomBar,
                             onCheckedChange = actions.onToggleGlassBottomBar,
                             title = stringResource(R.string.settings_glass_bottom_bar),
                             summary = stringResource(R.string.settings_glass_bottom_bar_summary),
                             enabled = state.blurSupported,
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.ViewCarousel) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
@@ -282,14 +271,6 @@ internal fun ThemeSettingsMiuix(
                             onCheckedChange = actions.onToggleNavigationBadge,
                             title = stringResource(R.string.settings_enable_navigation_badge),
                             summary = stringResource(R.string.settings_enable_navigation_badge_summary),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.NotificationsActive) },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        ArrowPreference(
-                            title = stringResource(R.string.settings_page_scale),
-                            summary = stringResource(R.string.settings_page_scale_summary, state.scalePercent),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.ZoomIn) },
-                            onClick = actions.onOpenScaleDialog,
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
@@ -297,7 +278,6 @@ internal fun ThemeSettingsMiuix(
                             onCheckedChange = actions.onToggleSwipeDismiss,
                             title = stringResource(R.string.settings_swipe_dismiss),
                             summary = stringResource(R.string.settings_swipe_dismiss_summary),
-                            startAction = { MiuixThemeItemIcon(Icons.Rounded.Swipe) },
                         )
                         if (state.predictiveBackSupported) {
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -306,37 +286,35 @@ internal fun ThemeSettingsMiuix(
                                 onCheckedChange = actions.onTogglePredictiveBack,
                                 title = stringResource(R.string.settings_predictive_back),
                                 summary = stringResource(R.string.settings_predictive_back_summary),
-                                startAction = { MiuixThemeItemIcon(Icons.Rounded.Gesture) },
                             )
                         }
                     }
                 }
 
-                // 恢复默认
-                item(key = "spacer_reset") {
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                item(key = "card_reset") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = stringResource(R.string.theme_reset_default),
-                            startAction = {
-                                Icon(
-                                    imageVector = Icons.Rounded.RestartAlt,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.error,
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .size(22.dp),
-                                )
-                            },
-                            onClick = actions.onOpenResetConfirm,
-                        )
+                // 底部独立恢复默认卡
+                item(key = "reset") {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = actions.onOpenResetConfirm,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.theme_reset_default),
+                                style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.Medium),
+                                color = MiuixTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }
 
-            // 页面缩放弹窗
+            // 界面缩放弹窗（80% - 110%）
             OverlayDialog(
                 show = state.showScaleDialog,
                 title = stringResource(R.string.settings_page_scale),
@@ -368,7 +346,7 @@ internal fun ThemeSettingsMiuix(
                         Text(
                             text = "100%",
                             style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.clickable { actions.onDraftScaleChange(1.0f) },
                         )
                         Text(
@@ -412,103 +390,309 @@ internal fun ThemeSettingsMiuix(
     }
 }
 
+/**
+ * 顶部双列浅色 / 深色迷你手机预览卡（对齐官方 `ThemeModePreviews`）。
+ */
 @Composable
-private fun MiuixThemeLivePreviewCard() {
-    val semantic = LocalSemanticColors.current
-    var sampleChecked by remember { mutableStateOf(true) }
+private fun ThemeModePreviews(
+    isDarkSelected: Boolean,
+    accentColor: Color,
+    pureBlack: Boolean,
+    onSelectLight: () -> Unit,
+    onSelectDark: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ThemeModePreviewItem(
+            label = stringResource(R.string.color_mode_light),
+            selected = !isDarkSelected,
+            dark = false,
+            accentColor = accentColor,
+            pureBlack = pureBlack,
+            onClick = onSelectLight,
+            modifier = Modifier.weight(1f),
+        )
+        ThemeModePreviewItem(
+            label = stringResource(R.string.color_mode_dark),
+            selected = isDarkSelected,
+            dark = true,
+            accentColor = accentColor,
+            pureBlack = pureBlack,
+            onClick = onSelectDark,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
+@Composable
+private fun ThemeModePreviewItem(
+    label: String,
+    selected: Boolean,
+    dark: Boolean,
+    accentColor: Color,
+    pureBlack: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (selected) {
+        MiuixTheme.colorScheme.primary
+    } else {
+        Color.Transparent
+    }
+    val labelColor = if (selected) {
+        MiuixTheme.colorScheme.primary
+    } else {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    }
+
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .clip(RoundedCornerShape(22.dp))
+                .border(width = 2.5.dp, color = borderColor, shape = RoundedCornerShape(22.dp))
+                .padding(4.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ColorLens,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.theme_preview_sample_card),
-                        style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
-                        color = MiuixTheme.colorScheme.onSurfaceContainer,
-                    )
-                    Text(
-                        text = stringResource(R.string.theme_preview_sample_summary),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                Switch(
-                    checked = sampleChecked,
-                    onCheckedChange = { sampleChecked = it },
-                )
-            }
+            ThemeModeIllustration(
+                dark = dark,
+                accentColor = accentColor,
+                pureBlack = pureBlack,
+            )
+        }
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.body2.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = labelColor,
+        )
+    }
+}
 
-            // 容器层级色块条
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MiuixPreviewColorBar(MiuixTheme.colorScheme.primary, Modifier.weight(1f))
-                MiuixPreviewColorBar(MiuixTheme.colorScheme.primaryContainer, Modifier.weight(1f))
-                MiuixPreviewColorBar(MiuixTheme.colorScheme.secondaryContainer, Modifier.weight(1f))
-                MiuixPreviewColorBar(MiuixTheme.colorScheme.tertiaryContainer, Modifier.weight(1f))
-                MiuixPreviewColorBar(MiuixTheme.colorScheme.surfaceContainerHighest, Modifier.weight(1f))
-            }
+/**
+ * 迷你手机界面矢量插画：包含状态栏、顶栏、Hero 状态卡、列表卡片行与悬浮胶囊底栏。
+ */
+@Composable
+private fun ThemeModeIllustration(
+    dark: Boolean,
+    accentColor: Color,
+    pureBlack: Boolean,
+) {
+    val screenBg = when {
+        dark && pureBlack -> Color.Black
+        dark -> Color(0xFF101012)
+        else -> Color(0xFFF3F4F6)
+    }
+    val cardBg = when {
+        dark && pureBlack -> Color(0xFF141414)
+        dark -> Color(0xFF1E1E22)
+        else -> Color.White
+    }
+    val inkPrimary = if (dark) Color.White.copy(alpha = 0.85f) else Color(0xFF1A1C1E)
+    val inkSecondary = if (dark) Color.White.copy(alpha = 0.25f) else Color(0xFF1A1C1E).copy(alpha = 0.16f)
+    val statusCardBg = if (dark) {
+        Color(0xFF1A3825)
+    } else {
+        Color(0xFFDFFAE4)
+    }
+    val statusAccent = if (dark) Color(0xFF4ADE80) else Color(0xFF146C38)
+    val navBarBg = when {
+        dark && pureBlack -> Color(0xFF1C1C1C).copy(alpha = 0.92f)
+        dark -> Color(0xFF28282E).copy(alpha = 0.92f)
+        else -> Color.White.copy(alpha = 0.92f)
+    }
 
-            // 徽章与按钮预览
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.72f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(screenBg)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            // 模拟状态栏
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusBadge(
-                        text = stringResource(R.string.activated),
-                        containerColor = semantic.successCardBg,
-                        contentColor = semantic.successCardContent,
+                Box(
+                    modifier = Modifier
+                        .width(18.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(inkSecondary),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(inkSecondary),
                     )
-                    StatusBadge(
-                        text = "LSPosed",
-                        containerColor = MiuixTheme.colorScheme.primaryContainer,
-                        contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
+                    Box(
+                        modifier = Modifier
+                            .width(10.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(inkSecondary),
                     )
                 }
-                TextButton(
-                    text = stringResource(R.string.enabled),
-                    onClick = { sampleChecked = !sampleChecked },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+            }
+
+            // 模拟顶栏标题
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp, bottom = 2.dp)
+                    .width(46.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(inkPrimary.copy(alpha = 0.78f)),
+            )
+
+            // 模拟 Hero 状态卡
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(statusCardBg)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(statusAccent.copy(alpha = 0.8f)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(statusAccent.copy(alpha = 0.4f)),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .align(Alignment.BottomEnd)
+                        .clip(CircleShape)
+                        .background(statusAccent.copy(alpha = 0.18f)),
                 )
+            }
+
+            // 模拟列表卡片
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cardBg)
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(2) { rowIdx ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (rowIdx == 0) accentColor.copy(alpha = 0.85f)
+                                        else inkSecondary,
+                                    ),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (rowIdx == 0) 40.dp else 32.dp)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(inkPrimary.copy(alpha = 0.55f)),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(26.dp)
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .background(inkSecondary),
+                                )
+                            }
+                        }
+                        if (rowIdx == 0) {
+                            // 模拟高亮开关
+                            Box(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(10.dp)
+                                    .clip(CircleShape)
+                                    .background(accentColor),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 2.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 模拟底部悬浮胶囊导航栏
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(0.92f)
+                .height(18.dp)
+                .clip(CircleShape)
+                .background(navBarBg)
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(4) { idx ->
+                    Box(
+                        modifier = Modifier
+                            .width(if (idx == 0) 14.dp else 6.dp)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(if (idx == 0) accentColor else inkSecondary),
+                    )
+                }
             }
         }
     }
-}
-
-@Composable
-private fun MiuixPreviewColorBar(color: Color, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .height(22.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(color),
-    )
 }
 
 @Composable
@@ -521,8 +705,8 @@ private fun MiuixAccentColorGrid(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         rows.forEach { rowItems ->
             Row(
@@ -540,7 +724,7 @@ private fun MiuixAccentColorGrid(
                     }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .then(
                                 if (isSelected) {
@@ -554,7 +738,7 @@ private fun MiuixAccentColorGrid(
                                 },
                             )
                             .clickable { onSelect(option.key) }
-                            .padding(4.dp),
+                            .padding(3.5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -569,28 +753,16 @@ private fun MiuixAccentColorGrid(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = stringResource(labelRes),
                                     tint = checkTint,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
                     }
                 }
                 repeat(6 - rowItems.size) {
-                    Spacer(modifier = Modifier.size(44.dp))
+                    Spacer(modifier = Modifier.size(40.dp))
                 }
             }
         }
     }
-}
-
-@Composable
-private fun MiuixThemeItemIcon(imageVector: ImageVector) {
-    Icon(
-        imageVector = imageVector,
-        contentDescription = null,
-        tint = MiuixTheme.colorScheme.primary,
-        modifier = Modifier
-            .padding(end = 12.dp)
-            .size(22.dp),
-    )
 }

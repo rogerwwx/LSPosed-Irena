@@ -154,6 +154,7 @@ internal class ModuleDetailCallbacks(
     val onDismissClearScopeDialog: () -> Unit,
     val onBackup: () -> Unit,
     val onRestore: () -> Unit,
+    val onResetScopeRequest: () -> Unit,
     val onOpenModuleAppInfo: () -> Unit,
     val onToggleScopeItem: (ScopeAppItem) -> Unit,
     val onLaunchApp: (ScopeAppItem) -> Unit,
@@ -720,6 +721,21 @@ fun ModuleDetailScreen(
                             showSnack(context.getString(R.string.settings_restore_failed2, e.message ?: e.toString()))
                         }
                     }
+                }
+            }
+        },
+        onResetScopeRequest = {
+            val targetMod = currentModule
+            if (targetMod != null) {
+                coroutineScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        ConfigManager.removeBlockedScopeRequest(targetMod.packageName, targetMod.userId)
+                    }
+                    showSnack(
+                        context.getString(
+                            if (ok) R.string.scope_request_setting_reset else R.string.scope_request_setting_reset_failed,
+                        ),
+                    )
                 }
             }
         },

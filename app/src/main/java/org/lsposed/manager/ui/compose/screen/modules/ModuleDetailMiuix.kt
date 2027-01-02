@@ -17,6 +17,8 @@
 
 package org.lsposed.manager.ui.compose.screen.modules
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +36,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.runtime.Composable
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -78,8 +81,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -90,17 +91,29 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+@Composable
+private fun ScopeMenuDividerMiuix() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .height(1.5.dp)
+            .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.18f)),
+    )
+}
+
 /**
- * Miuix 皮肤下的模块详情与作用域管理页视图。
+ * Miuix 皮肤下的模块详情与作用域管理页视图（对齐官方 `ModuleDetailScreenMiuix`：
+ * 顶栏 Play/Sort/More、`1.5.dp` 分隔线、`24.dp` 悬浮风主开关卡、`48.dp` 图标应用卡片）。
  */
 @Composable
 internal fun ModuleDetailMiuix(
@@ -114,7 +127,6 @@ internal fun ModuleDetailMiuix(
     val listState = rememberLazyListState()
     val backdrop = rememberSafeBackdrop(enabled = themeState.enableBlur)
 
-    var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
@@ -134,128 +146,163 @@ internal fun ModuleDetailMiuix(
                     progressiveBlur = backdrop != null,
                     actions = {
                         if (mod != null) {
-                            IconButton(onClick = callbacks.onToggleSearch) {
-                                Icon(
-                                    imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-
-                            Box {
-                                IconButton(onClick = { showFilterMenu = true }) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                IconButton(onClick = callbacks.onToggleSearch) {
                                     Icon(
-                                        imageVector = Icons.Rounded.FilterList,
+                                        imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
                                         contentDescription = null,
                                         tint = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
-                                OverlayListPopup(
-                                    show = showFilterMenu,
-                                    alignment = PopupPositionProvider.Align.End,
-                                    onDismissRequest = { showFilterMenu = false },
-                                ) {
-                                    val filterItems = listOf(
-                                        Triple(stringResource(R.string.menu_show_system_apps), !state.hideSystemApps, callbacks.onToggleHideSystem),
-                                        Triple(stringResource(R.string.menu_show_games), !state.hideGames, callbacks.onToggleHideGames),
-                                        Triple(stringResource(R.string.menu_show_modules), !state.hideModules, callbacks.onToggleHideModules),
-                                        Triple(stringResource(R.string.menu_show_denylist), !state.hideDenylist, callbacks.onToggleHideDenylist),
-                                        Triple(texts.selectedOnlyLabel, state.selectedOnly, callbacks.onToggleSelectedOnly),
-                                    )
-                                    ListPopupColumn {
-                                        filterItems.forEachIndexed { index, (label, checked, toggle) ->
-                                            DropdownImpl(
-                                                text = label,
-                                                optionSize = filterItems.size,
-                                                isSelected = checked,
-                                                index = index,
-                                                onSelectedIndexChange = { toggle() },
-                                            )
-                                        }
+
+                                if (state.moduleSettingsIntent != null) {
+                                    IconButton(onClick = callbacks.onLaunchModuleSettings) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = stringResource(R.string.app_launch),
+                                            tint = MiuixTheme.colorScheme.onSurface,
+                                        )
                                     }
                                 }
-                            }
 
-                            Box {
-                                IconButton(onClick = { showSortMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Sort,
-                                        contentDescription = stringResource(R.string.menu_sort),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showSortMenu,
-                                    alignment = PopupPositionProvider.Align.End,
-                                    onDismissRequest = { showSortMenu = false },
-                                ) {
-                                    ListPopupColumn {
-                                        val currentField = (state.sortMode / 2).coerceIn(0, 3)
-                                        val isReversed = state.sortMode % 2 != 0
-                                        texts.sortFieldLabels.forEachIndexed { index, label ->
+                                Box {
+                                    IconButton(onClick = { showSortMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sort,
+                                            contentDescription = stringResource(R.string.menu_sort),
+                                            tint = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    OverlayListPopup(
+                                        show = showSortMenu,
+                                        alignment = PopupPositionProvider.Align.End,
+                                        onDismissRequest = { showSortMenu = false },
+                                    ) {
+                                        ListPopupColumn {
+                                            val currentField = (state.sortMode / 2).coerceIn(0, 3)
+                                            val isReversed = state.sortMode % 2 != 0
+                                            texts.sortFieldLabels.forEachIndexed { index, label ->
+                                                DropdownImpl(
+                                                    text = label,
+                                                    optionSize = texts.sortFieldLabels.size + 1,
+                                                    isSelected = currentField == index,
+                                                    index = index,
+                                                    onSelectedIndexChange = {
+                                                        val next = index * 2 + if (isReversed) 1 else 0
+                                                        callbacks.onSortModeChange(next)
+                                                        showSortMenu = false
+                                                    },
+                                                )
+                                            }
+                                            ScopeMenuDividerMiuix()
                                             DropdownImpl(
-                                                text = label,
+                                                text = stringResource(R.string.sort_reverse),
                                                 optionSize = texts.sortFieldLabels.size + 1,
-                                                isSelected = currentField == index,
-                                                index = index,
+                                                isSelected = isReversed,
+                                                index = texts.sortFieldLabels.size,
                                                 onSelectedIndexChange = {
-                                                    val next = index * 2 + if (isReversed) 1 else 0
+                                                    val next = if (state.sortMode % 2 == 0) state.sortMode + 1 else state.sortMode - 1
                                                     callbacks.onSortModeChange(next)
                                                     showSortMenu = false
                                                 },
                                             )
                                         }
-                                        DropdownImpl(
-                                            text = stringResource(R.string.sort_reverse),
-                                            optionSize = texts.sortFieldLabels.size + 1,
-                                            isSelected = isReversed,
-                                            index = texts.sortFieldLabels.size,
-                                            onSelectedIndexChange = {
-                                                val next = if (state.sortMode % 2 == 0) state.sortMode + 1 else state.sortMode - 1
-                                                callbacks.onSortModeChange(next)
-                                                showSortMenu = false
-                                            },
+                                    }
+                                }
+
+                                Box {
+                                    IconButton(onClick = { showMoreMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreVert,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.onSurface,
                                         )
                                     }
-                                }
-                            }
-
-                            Box {
-                                IconButton(onClick = { showMoreMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showMoreMenu,
-                                    alignment = PopupPositionProvider.Align.End,
-                                    onDismissRequest = { showMoreMenu = false },
-                                ) {
-                                    val entries = buildList<Pair<String, () -> Unit>> {
-                                        if (scopeState.recommendedSet.isNotEmpty()) {
-                                            add(stringResource(R.string.use_recommended) to callbacks.onRequestApplyRecommended)
+                                    OverlayListPopup(
+                                        show = showMoreMenu,
+                                        alignment = PopupPositionProvider.Align.End,
+                                        onDismissRequest = { showMoreMenu = false },
+                                    ) {
+                                        val selectionActions = buildList<Pair<String, () -> Unit>> {
+                                            if (scopeState.recommendedSet.isNotEmpty()) {
+                                                add(stringResource(R.string.use_recommended) to callbacks.onRequestApplyRecommended)
+                                            }
+                                            add(texts.clearScopeLabel to callbacks.onRequestClearScope)
+                                            add(texts.selectAllLabel to callbacks.onSelectAllVisible)
+                                            add(texts.invertSelectionLabel to callbacks.onInvertVisible)
                                         }
-                                        add(texts.selectAllLabel to callbacks.onSelectAllVisible)
-                                        add(texts.invertSelectionLabel to callbacks.onInvertVisible)
-                                        add(texts.clearScopeLabel to callbacks.onRequestClearScope)
-                                        add(stringResource(R.string.menu_backup) to callbacks.onBackup)
-                                        add(stringResource(R.string.menu_restore) to callbacks.onRestore)
-                                        add(stringResource(R.string.module_app_info) to callbacks.onOpenModuleAppInfo)
-                                    }
-                                    ListPopupColumn {
-                                        entries.forEachIndexed { index, (label, action) ->
-                                            DropdownImpl(
-                                                text = label,
-                                                optionSize = entries.size,
-                                                isSelected = false,
-                                                index = index,
-                                                onSelectedIndexChange = {
-                                                    showMoreMenu = false
-                                                    action()
-                                                },
-                                            )
+                                        val filterItems = listOf(
+                                            Triple(stringResource(R.string.menu_show_system_apps), !state.hideSystemApps, callbacks.onToggleHideSystem),
+                                            Triple(stringResource(R.string.menu_show_games), !state.hideGames, callbacks.onToggleHideGames),
+                                            Triple(stringResource(R.string.menu_show_modules), !state.hideModules, callbacks.onToggleHideModules),
+                                            Triple(stringResource(R.string.menu_show_denylist), !state.hideDenylist, callbacks.onToggleHideDenylist),
+                                            Triple(texts.selectedOnlyLabel, state.selectedOnly, callbacks.onToggleSelectedOnly),
+                                        )
+                                        val backupActions = listOf(
+                                            stringResource(R.string.menu_backup) to callbacks.onBackup,
+                                            stringResource(R.string.menu_restore) to callbacks.onRestore,
+                                        )
+                                        val trailingActions = buildList<Pair<String, () -> Unit>> {
+                                            if (!mod.legacy) {
+                                                add(stringResource(R.string.reset_scope_request_setting) to callbacks.onResetScopeRequest)
+                                            }
+                                            add(stringResource(R.string.module_app_info) to callbacks.onOpenModuleAppInfo)
+                                        }
+                                        val totalOptions = selectionActions.size + filterItems.size + backupActions.size + trailingActions.size
+                                        var idx = 0
+
+                                        ListPopupColumn {
+                                            selectionActions.forEach { (label, action) ->
+                                                DropdownImpl(
+                                                    text = label,
+                                                    optionSize = totalOptions,
+                                                    isSelected = false,
+                                                    index = idx++,
+                                                    onSelectedIndexChange = {
+                                                        showMoreMenu = false
+                                                        action()
+                                                    },
+                                                )
+                                            }
+                                            ScopeMenuDividerMiuix()
+                                            filterItems.forEach { (label, checked, toggle) ->
+                                                DropdownImpl(
+                                                    text = label,
+                                                    optionSize = totalOptions,
+                                                    isSelected = checked,
+                                                    index = idx++,
+                                                    onSelectedIndexChange = { toggle() },
+                                                )
+                                            }
+                                            ScopeMenuDividerMiuix()
+                                            backupActions.forEach { (label, action) ->
+                                                DropdownImpl(
+                                                    text = label,
+                                                    optionSize = totalOptions,
+                                                    isSelected = false,
+                                                    index = idx++,
+                                                    onSelectedIndexChange = {
+                                                        showMoreMenu = false
+                                                        action()
+                                                    },
+                                                )
+                                            }
+                                            ScopeMenuDividerMiuix()
+                                            trailingActions.forEach { (label, action) ->
+                                                DropdownImpl(
+                                                    text = label,
+                                                    optionSize = totalOptions,
+                                                    isSelected = false,
+                                                    index = idx++,
+                                                    onSelectedIndexChange = {
+                                                        showMoreMenu = false
+                                                        action()
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -268,8 +315,7 @@ internal fun ModuleDetailMiuix(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
-                                    .padding(bottom = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (state.searchExpanded) {
@@ -293,17 +339,6 @@ internal fun ModuleDetailMiuix(
                         }
                     },
                 )
-            },
-            floatingActionButton = {
-                if (mod != null && state.moduleSettingsIntent != null) {
-                    FloatingActionButton(onClick = callbacks.onLaunchModuleSettings) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Launch,
-                            contentDescription = stringResource(R.string.app_launch),
-                            tint = MiuixTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
             },
         ) { innerPadding ->
             val contentModifier = if (backdrop != null) {
@@ -337,30 +372,61 @@ internal fun ModuleDetailMiuix(
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = 12.dp,
-                            top = innerPadding.calculateTopPadding() + 8.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 84.dp,
+                            top = innerPadding.calculateTopPadding() + 6.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 24.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // 模块信息 + 主开关卡片
+                        // 独立悬浮风格主开关卡（圆角 24.dp）
+                        item(key = "module_switch") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                                    .clickable { callbacks.onToggleModuleEnabled(!scopeState.moduleEnabled) }
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.enable_module),
+                                        style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Switch(
+                                        checked = scopeState.moduleEnabled,
+                                        onCheckedChange = callbacks.onToggleModuleEnabled,
+                                    )
+                                }
+                            }
+                        }
+
+                        // 模块基础信息卡
                         item(key = "module_header") {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                insideMargin = PaddingValues(0.dp),
+                                insideMargin = PaddingValues(16.dp),
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         AppIconImage(
                                             packageInfo = mod.pkg,
                                             packageName = mod.packageName,
                                             modifier = Modifier.size(48.dp),
                                         )
+                                        Spacer(modifier = Modifier.width(10.dp))
                                         Column(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -392,27 +458,12 @@ internal fun ModuleDetailMiuix(
                                         }
                                     }
                                     if (scopeState.recommendedSet.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp)
-                                                .padding(bottom = 10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            StatusBadge(
-                                                text = "${stringResource(R.string.requested_by_module)}: ${scopeState.recommendedSet.size}",
-                                                containerColor = MiuixTheme.colorScheme.primaryContainer,
-                                                contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
-                                            )
-                                        }
+                                        StatusBadge(
+                                            text = "${stringResource(R.string.requested_by_module)}: ${scopeState.recommendedSet.size}",
+                                            containerColor = MiuixTheme.colorScheme.primaryContainer,
+                                            contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
+                                        )
                                     }
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                    SwitchPreference(
-                                        checked = scopeState.moduleEnabled,
-                                        onCheckedChange = callbacks.onToggleModuleEnabled,
-                                        title = stringResource(R.string.enable_module),
-                                    )
                                 }
                             }
                         }
@@ -570,7 +621,7 @@ private fun ScopeAppRowCardMiuix(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         showIndication = moduleEnabled,
         onClick = { if (moduleEnabled) onToggle() },
         onLongPress = { showMenu = true },
@@ -583,10 +634,10 @@ private fun ScopeAppRowCardMiuix(
                 packageInfo = item.packageInfo,
                 packageName = if (item.isFramework) "android" else item.packageName,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .alpha(rowAlpha),
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -614,7 +665,7 @@ private fun ScopeAppRowCardMiuix(
                 )
                 if (item.isRecommended || item.isDenylist || item.isSystem) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(top = 2.dp),
                     ) {
@@ -691,6 +742,7 @@ private fun ScopeAppRowCardMiuix(
                 onClick = if (moduleEnabled) onToggle else null,
                 enabled = moduleEnabled,
             )
+            Spacer(modifier = Modifier.width(12.dp))
         }
     }
 }

@@ -24,28 +24,31 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,25 +56,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.components.AppSnackbarController
-import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
-import org.lsposed.manager.ui.compose.components.StatusBadge
-import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
-import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
-import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
+import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 关于页 Miuix 皮肤视图。
+ * 关于页 Miuix 皮肤视图（对齐官方 `AboutScreenMiuix`：
+ * 动态多层氛围光晕背景 + `300.dp` 滚动视差头区 + `88.dp` 图标 + `24.dp` 圆角半透明毛玻璃感卡片）。
  */
 @Composable
 internal fun AboutMiuix(
@@ -79,125 +78,195 @@ internal fun AboutMiuix(
     actions: AboutActions,
     snackbarController: AppSnackbarController,
 ) {
-    val themeState = LocalAppThemeState.current
-    val backdrop = rememberSafeBackdrop(themeState.enableBlur)
-    val scrollBehavior = MiuixScrollBehavior()
+    val isDark = LocalSemanticColors.current.isDark
+    val primary = MiuixTheme.colorScheme.primary
+    val baseBg = MiuixTheme.colorScheme.background
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
 
-    CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
-        Scaffold(
-            topBar = {
-                LSPosedSmallTopAppBar(
-                    title = stringResource(R.string.About),
-                    onBack = actions.onBack,
-                    scrollBehavior = scrollBehavior,
-                )
-            },
-            snackbarHost = { SnackbarHost(snackbarController.miuixHostState) },
-        ) { innerPadding ->
-            val listModifier = Modifier
+    val heroHeightPx = with(density) { 260.dp.toPx() }
+    val scrollOffset by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                heroHeightPx
+            }
+        }
+    }
+
+    val glassCardColor = if (isDark) {
+        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+    } else {
+        Color.White.copy(alpha = 0.62f)
+    }
+    val dividerColor = if (isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarController.miuixHostState) },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
                 .fillMaxSize()
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .background(baseBg),
+        ) {
+            // 模拟官方 BgEffectBackground 的多层径向氛围光斑
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(440.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                primary.copy(alpha = if (isDark) 0.34f else 0.24f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(180f, 160f),
+                            radius = 680f,
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(480.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                MiuixTheme.colorScheme.primaryContainer.copy(
+                                    alpha = if (isDark) 0.42f else 0.55f,
+                                ),
+                                Color.Transparent,
+                            ),
+                            center = Offset(900f, 340f),
+                            radius = 620f,
+                        ),
+                    ),
+            )
 
+            // 主滚动内容（300.dp 视差头区 + 24.dp 圆角半透明卡片）
             LazyColumn(
-                modifier = listModifier,
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 12.dp,
                     end = 12.dp,
-                    top = innerPadding.calculateTopPadding() + 12.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 28.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // 应用标识头图卡片
-                item(key = "about_hero") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                item(key = "about_parallax_hero") {
+                    val progress = (scrollOffset / heroHeightPx).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .clickable(onClick = actions.onCopyVersionInfo),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = actions.onCopyVersionInfo)
-                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                                .padding(top = 32.dp)
+                                .graphicsLayer {
+                                    translationY = scrollOffset * 0.35f
+                                    alpha = (1f - progress * 1.15f).coerceIn(0f, 1f)
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .size(88.dp)
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(colorResource(R.color.ic_launcher_background)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Image(
                                     painter = painterResource(R.drawable.ic_launcher_foreground),
                                     contentDescription = stringResource(R.string.app_name),
-                                    modifier = Modifier.size(64.dp),
+                                    modifier = Modifier.size(76.dp),
                                 )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = "LSPosed-Irena",
+                                text = stringResource(R.string.app_name),
                                 style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold),
-                                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                color = MiuixTheme.colorScheme.onBackground,
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            StatusBadge(
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Text(
                                 text = state.versionLabel,
-                                containerColor = MiuixTheme.colorScheme.primaryContainer,
-                                contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             if (state.buildTimeLabel.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = state.buildTimeLabel,
                                     style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                                 )
                             }
                         }
                     }
                 }
 
-                // 仓库与社区链接
-                item(key = "header_links") {
-                    SmallTitle(text = stringResource(R.string.About))
-                }
+                // 仓库与社区链接（24.dp 半透明毛玻璃感卡片）
                 item(key = "card_links") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 24.dp,
+                        colors = CardDefaults.defaultColors(
+                            color = glassCardColor,
+                            contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
+                        ),
+                    ) {
                         ArrowPreference(
                             title = "GitHub",
                             summary = ABOUT_REPO_URL,
-                            startAction = { MiuixAboutItemIcon(Icons.Rounded.Code) },
                             onClick = actions.onOpenRepo,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            color = dividerColor,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
                         ArrowPreference(
                             title = stringResource(R.string.module_releases),
                             summary = state.latestUrl,
-                            startAction = { MiuixAboutItemIcon(Icons.Rounded.NewReleases) },
                             onClick = actions.onOpenReleases,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            color = dividerColor,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
                         ArrowPreference(
                             title = "Telegram",
                             summary = ABOUT_TELEGRAM_URL,
-                            startAction = { MiuixAboutItemIcon(Icons.Rounded.Send) },
                             onClick = actions.onOpenTelegram,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            color = dividerColor,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
                         ArrowPreference(
                             title = stringResource(R.string.settings_translation),
                             summary = stringResource(
                                 R.string.settings_translation_summary,
                                 stringResource(R.string.app_name),
                             ),
-                            startAction = { MiuixAboutItemIcon(Icons.Rounded.Translate) },
                             onClick = actions.onOpenTranslate,
                         )
                         if (state.showTranslators) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            HorizontalDivider(
+                                color = dividerColor,
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                            )
                             ArrowPreference(
                                 title = stringResource(R.string.settings_translation_contributors),
                                 summary = state.translatorsText,
-                                startAction = { MiuixAboutItemIcon(Icons.Rounded.Groups) },
                                 onClick = actions.onCopyTranslators,
                             )
                         }
@@ -206,28 +275,50 @@ internal fun AboutMiuix(
 
                 // 开源许可
                 item(key = "card_license") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 24.dp,
+                        colors = CardDefaults.defaultColors(
+                            color = glassCardColor,
+                            contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
+                        ),
+                    ) {
                         ArrowPreference(
                             title = "GNU General Public License v3.0",
                             summary = ABOUT_GPL_V3_URL,
-                            startAction = { MiuixAboutItemIcon(Icons.Rounded.Gavel) },
                             onClick = actions.onOpenLicense,
                         )
                     }
                 }
             }
+
+            // 悬浮透明返回栏（滚过头区后淡入标题）
+            val titleAlpha = ((scrollOffset - heroHeightPx * 0.6f) / (heroHeightPx * 0.3f))
+                .coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(baseBg.copy(alpha = titleAlpha * 0.85f))
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = actions.onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.About),
+                    style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .graphicsLayer { alpha = titleAlpha },
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun MiuixAboutItemIcon(imageVector: ImageVector) {
-    Icon(
-        imageVector = imageVector,
-        contentDescription = null,
-        tint = MiuixTheme.colorScheme.primary,
-        modifier = Modifier
-            .padding(end = 12.dp)
-            .size(22.dp),
-    )
 }

@@ -44,18 +44,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -96,12 +98,11 @@ import org.lsposed.manager.repo.model.OnlineModule
 import org.lsposed.manager.repo.model.Release
 import org.lsposed.manager.repo.model.ReleaseAsset
 import org.lsposed.manager.ui.compose.components.ExpressiveEmptyState
+import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
-import org.lsposed.manager.ui.compose.components.ExpressiveSectionTitle
-import org.lsposed.manager.ui.compose.components.ExpressiveSmallTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.ExpressiveTabRow
-import org.lsposed.manager.ui.compose.components.SegmentedListGroup
+import org.lsposed.manager.ui.compose.components.SegmentedColumn
 import org.lsposed.manager.ui.compose.components.SegmentedListItemRow
 import org.lsposed.manager.ui.compose.components.TonalCard
 import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
@@ -117,7 +118,7 @@ internal fun RepositoryDetailMaterial(
     actions: RepositoryDetailUiActions,
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val baseSurface = expressiveSurfaceColor()
     val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
     val headerBg = lerp(
@@ -137,7 +138,7 @@ internal fun RepositoryDetailMaterial(
                     .fillMaxWidth()
                     .background(headerBg),
             ) {
-                ExpressiveSmallTopAppBar(
+                ExpressiveLargeTopAppBar(
                     title = state.title,
                     subtitle = state.subtitle,
                     onBack = actions.onBack,
@@ -145,13 +146,11 @@ internal fun RepositoryDetailMaterial(
                     containerColor = baseSurface,
                     scrolledContainerColor = scrolledSurface,
                     actions = {
-                        IconButton(
-                            onClick = {
-                                actions.onOpenUrl("https://modules.lsposed.org/module/${state.packageName}")
-                            },
-                        ) {
+                        val repoPageUrl = currentModule?.url?.takeIf { it.isNotBlank() }
+                            ?: "https://modules.lsposed.org/module/${state.packageName}"
+                        IconButton(onClick = { actions.onOpenUrl(repoPageUrl) }) {
                             Icon(
-                                imageVector = Icons.Rounded.OpenInBrowser,
+                                imageVector = Icons.Filled.Link,
                                 contentDescription = stringResource(R.string.menu_open_in_browser),
                             )
                         }
@@ -212,20 +211,14 @@ internal fun RepositoryDetailMaterial(
                 HorizontalPager(
                     state = state.pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 0,
                 ) { page ->
                     when (page) {
-                        TAB_INFO -> ModuleInfoTabMaterial(
-                            module = currentModule,
-                            packageName = state.packageName,
-                            contentPadding = innerPadding,
-                            nestedScrollConnection = scrollBehavior.nestedScrollConnection,
-                            onOpenUrl = actions.onOpenUrl,
-                        )
-
                         TAB_README -> ModuleReadmeTabMaterial(
+                            packageName = state.packageName,
                             module = currentModule,
                             isDetailLoading = state.isDetailLoading,
+                            isPageVisible = state.pagerState.currentPage == TAB_README,
                             contentPadding = innerPadding,
                             nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                             onOpenUrl = actions.onOpenUrl,
@@ -238,6 +231,14 @@ internal fun RepositoryDetailMaterial(
                             contentPadding = innerPadding,
                             nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                             onLoadMore = actions.onLoadMoreReleases,
+                            onOpenUrl = actions.onOpenUrl,
+                        )
+
+                        TAB_INFO -> ModuleInfoTabMaterial(
+                            module = currentModule,
+                            packageName = state.packageName,
+                            contentPadding = innerPadding,
+                            nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                             onOpenUrl = actions.onOpenUrl,
                         )
                     }
@@ -266,7 +267,7 @@ private fun ModuleInfoTabMaterial(
         if (!module.homepageUrl.isNullOrBlank()) {
             add(
                 RepoLinkEntry(
-                    icon = Icons.Rounded.Language,
+                    icon = Icons.Filled.Language,
                     title = stringResource(R.string.module_information_homepage),
                     url = module.homepageUrl.orEmpty(),
                 ),
@@ -275,7 +276,7 @@ private fun ModuleInfoTabMaterial(
         if (!module.sourceUrl.isNullOrBlank()) {
             add(
                 RepoLinkEntry(
-                    icon = Icons.Rounded.Code,
+                    icon = Icons.Filled.Code,
                     title = stringResource(R.string.module_information_source_url),
                     url = module.sourceUrl.orEmpty(),
                 ),
@@ -286,7 +287,7 @@ private fun ModuleInfoTabMaterial(
         if (repoPageUrl.isNotBlank()) {
             add(
                 RepoLinkEntry(
-                    icon = Icons.Rounded.OpenInBrowser,
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                     title = stringResource(R.string.menu_open_in_browser),
                     url = repoPageUrl,
                 ),
@@ -360,7 +361,7 @@ private fun ModuleInfoTabMaterial(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Star,
+                                            imageVector = Icons.Filled.Star,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(14.dp),
@@ -380,11 +381,12 @@ private fun ModuleInfoTabMaterial(
         }
 
         if (links.isNotEmpty()) {
-            item(key = "links_title") {
-                ExpressiveSectionTitle(text = stringResource(R.string.module_information))
-            }
             item(key = "links_group") {
-                SegmentedListGroup {
+                Spacer(modifier = Modifier.height(12.dp))
+                SegmentedColumn(
+                    title = stringResource(R.string.module_information),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
                     links.forEachIndexed { index, entry ->
                         SegmentedListItemRow(
                             index = index,
@@ -398,6 +400,13 @@ private fun ModuleInfoTabMaterial(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
                             onClick = { onOpenUrl(entry.url) },
                         )
                     }
@@ -407,50 +416,36 @@ private fun ModuleInfoTabMaterial(
 
         val collaborators = module.collaborators.orEmpty().filter { !it.login.isNullOrBlank() }
         if (collaborators.isNotEmpty()) {
-            item(key = "collab_title") {
-                ExpressiveSectionTitle(text = stringResource(R.string.module_information_collaborators))
-            }
             item(key = "collab_card") {
-                TonalCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                Spacer(modifier = Modifier.height(12.dp))
+                SegmentedColumn(
+                    title = stringResource(R.string.module_information_collaborators),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Group,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.module_information_collaborators),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            collaborators.forEach { collaborator ->
-                                val login = collaborator.login.orEmpty()
-                                val displayName = collaborator.name?.takeIf { it.isNotBlank() } ?: login
-                                AssistChip(
-                                    onClick = { onOpenUrl("https://github.com/$login") },
-                                    label = { Text(text = displayName) },
+                    collaborators.forEachIndexed { index, collaborator ->
+                        val login = collaborator.login.orEmpty()
+                        val displayName = collaborator.name?.takeIf { it.isNotBlank() } ?: login
+                        SegmentedListItemRow(
+                            index = index,
+                            count = collaborators.size,
+                            title = displayName,
+                            summary = if (displayName != login) "@$login" else null,
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.Group,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
-                            }
-                        }
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = { onOpenUrl("https://github.com/$login") },
+                        )
                     }
                 }
             }
@@ -458,28 +453,27 @@ private fun ModuleInfoTabMaterial(
 
         val scopeList = module.scope.orEmpty().filter { it.isNotBlank() }
         if (scopeList.isNotEmpty()) {
-            item(key = "scope_title") {
-                ExpressiveSectionTitle(text = stringResource(R.string.requested_by_module))
-            }
             item(key = "scope_card") {
-                TonalCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                Spacer(modifier = Modifier.height(12.dp))
+                SegmentedColumn(
+                    title = stringResource(R.string.requested_by_module),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        scopeList.forEach { pkg ->
-                            ExpressiveStatusBadge(
-                                text = pkg,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    TonalCard(modifier = Modifier.fillMaxWidth()) {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            scopeList.forEach { pkg ->
+                                ExpressiveStatusBadge(
+                                    text = pkg,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -490,8 +484,10 @@ private fun ModuleInfoTabMaterial(
 
 @Composable
 private fun ModuleReadmeTabMaterial(
+    packageName: String,
     module: OnlineModule,
     isDetailLoading: Boolean,
+    isPageVisible: Boolean,
     contentPadding: PaddingValues,
     nestedScrollConnection: NestedScrollConnection,
     onOpenUrl: (String) -> Unit,
@@ -499,6 +495,8 @@ private fun ModuleReadmeTabMaterial(
     val scrollState = rememberScrollState()
     val rawReadme = module.readmeHTML?.takeIf { it.isNotBlank() }
         ?: module.readme?.takeIf { it.isNotBlank() }
+    val repoPageUrl = module.url?.takeIf { it.isNotBlank() }
+        ?: "https://modules.lsposed.org/module/$packageName"
 
     when {
         rawReadme == null && isDetailLoading -> {
@@ -535,28 +533,53 @@ private fun ModuleReadmeTabMaterial(
         }
 
         else -> {
+            // 对齐官方 Material README 页：直接铺在洁净表面上并保留 16.dp 内边距，不额外嵌套大圆角外框。
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(nestedScrollConnection)
                     .verticalScroll(scrollState)
                     .padding(
-                        top = contentPadding.calculateTopPadding() + 12.dp,
+                        top = contentPadding.calculateTopPadding() + 16.dp,
                         bottom = contentPadding.calculateBottomPadding() + 24.dp,
                         start = 16.dp,
                         end = 16.dp,
                     ),
             ) {
-                TonalCard(modifier = Modifier.fillMaxWidth()) {
-                    RepoReadmeWebView(
-                        rawReadme = rawReadme,
-                        scrollState = scrollState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                        onOpenUrl = onOpenUrl,
-                    )
-                }
+                RepoReadmeWebView(
+                    moduleKey = packageName,
+                    rawReadme = rawReadme,
+                    scrollState = scrollState,
+                    textColor = MaterialTheme.colorScheme.onSurface,
+                    linkColor = MaterialTheme.colorScheme.primary,
+                    isPageVisible = isPageVisible,
+                    modifier = Modifier.fillMaxWidth(),
+                    onOpenUrl = onOpenUrl,
+                    fallbackContent = { annotated ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onOpenUrl(repoPageUrl) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.OpenInBrowser,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = stringResource(R.string.menu_open_in_browser))
+                            }
+                            Text(
+                                text = annotated,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -610,13 +633,13 @@ private fun ModuleReleasesTabMaterial(
             start = 16.dp,
             end = 16.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         if (releases.isEmpty() && releasesLoaded) {
             item(key = "empty") {
                 ExpressiveEmptyState(
                     icon = Icons.Rounded.Inventory2,
-                    title = stringResource(R.string.list_empty),
+                    title = stringResource(R.string.module_release_no_more),
                 )
             }
         } else {
@@ -782,7 +805,7 @@ private fun ReleaseCardMaterial(
                 ) {
                     TextButton(onClick = { onOpenUrl(releaseUrl) }) {
                         Icon(
-                            imageVector = Icons.Rounded.OpenInBrowser,
+                            imageVector = Icons.Filled.OpenInBrowser,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -842,7 +865,7 @@ private fun ReleaseAssetRowMaterial(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Download,
+                    imageVector = Icons.Filled.Download,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

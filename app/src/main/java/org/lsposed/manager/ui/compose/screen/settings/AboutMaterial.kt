@@ -19,27 +19,26 @@ package org.lsposed.manager.ui.compose.screen.settings
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -63,16 +62,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.components.AppSnackbarController
+import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
-import org.lsposed.manager.ui.compose.components.ExpressiveSectionTitle
-import org.lsposed.manager.ui.compose.components.ExpressiveSmallTopAppBar
-import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.MaterialArrowItem
+import org.lsposed.manager.ui.compose.components.SegmentedColumn
 import org.lsposed.manager.ui.compose.components.SegmentedListGroup
-import org.lsposed.manager.ui.compose.components.TonalCard
 
 /**
- * 关于页 Material 3 Expressive 皮肤视图。
+ * 关于页 Material 3 Expressive 皮肤视图（对齐官方 `AboutScreenMaterial`：
+ * `LargeFlexibleTopAppBar` + `180.dp` 居中 `96.dp` 图标区 + `SegmentedColumn` 分段链接列表）。
  */
 @Composable
 internal fun AboutMaterial(
@@ -80,7 +78,7 @@ internal fun AboutMaterial(
     actions: AboutActions,
     snackbarController: AppSnackbarController,
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showSourceDialog by remember { mutableStateOf(false) }
     var showTranslatorsDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
@@ -88,7 +86,7 @@ internal fun AboutMaterial(
     ExpressiveScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            ExpressiveSmallTopAppBar(
+            ExpressiveLargeTopAppBar(
                 title = stringResource(R.string.About),
                 onBack = actions.onBack,
                 scrollBehavior = scrollBehavior,
@@ -99,129 +97,122 @@ internal fun AboutMaterial(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 顶部应用信息卡片
+            // 顶部居中图标区域（官方 180.dp 容器 + 96.dp 图标 + spacedBy 12.dp）
             item(key = "about_hero") {
-                TonalCard(
-                    onClick = actions.onCopyVersionInfo,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(24.dp),
+                        .height(180.dp)
+                        .clickable(onClick = actions.onCopyVersionInfo),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(22.dp))
+                                .size(96.dp)
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(colorResource(R.color.ic_launcher_background)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
                                 painter = painterResource(R.drawable.ic_launcher_foreground),
                                 contentDescription = stringResource(R.string.app_name),
-                                modifier = Modifier.size(66.dp),
+                                modifier = Modifier.size(82.dp),
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "LSPosed-Irena",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ExpressiveStatusBadge(
-                            text = state.versionLabel,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        Text(
+                            text = if (state.buildTimeLabel.isNotEmpty()) {
+                                "${state.versionLabel} · ${state.buildTimeLabel}"
+                            } else {
+                                state.versionLabel
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (state.buildTimeLabel.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = state.buildTimeLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
             }
 
-            // 仓库与社区链接
-            item(key = "header_links") {
-                ExpressiveSectionTitle(text = stringResource(R.string.About))
-            }
+            // 仓库与社区链接（SegmentedColumn）
             item(key = "group_links") {
-                val count = if (state.showTranslators) 5 else 4
-                SegmentedListGroup {
-                    MaterialArrowItem(
-                        index = 0,
-                        count = count,
-                        title = "GitHub",
-                        summary = ABOUT_REPO_URL,
-                        leadingIcon = Icons.Rounded.Code,
-                        onClick = { showSourceDialog = true },
-                    )
-                    MaterialArrowItem(
-                        index = 1,
-                        count = count,
-                        title = stringResource(R.string.module_releases),
-                        summary = state.latestUrl,
-                        leadingIcon = Icons.Rounded.NewReleases,
-                        onClick = actions.onOpenReleases,
-                    )
-                    MaterialArrowItem(
-                        index = 2,
-                        count = count,
-                        title = "Telegram",
-                        summary = ABOUT_TELEGRAM_URL,
-                        leadingIcon = Icons.Rounded.Send,
-                        onClick = actions.onOpenTelegram,
-                    )
-                    MaterialArrowItem(
-                        index = 3,
-                        count = count,
-                        title = stringResource(R.string.settings_translation),
-                        summary = stringResource(
-                            R.string.settings_translation_summary,
-                            stringResource(R.string.app_name),
-                        ),
-                        leadingIcon = Icons.Rounded.Translate,
-                        onClick = actions.onOpenTranslate,
-                    )
-                    if (state.showTranslators) {
+                SegmentedColumn {
+                    val count = if (state.showTranslators) 5 else 4
+                    SegmentedListGroup {
                         MaterialArrowItem(
-                            index = 4,
+                            index = 0,
                             count = count,
-                            title = stringResource(R.string.settings_translation_contributors),
-                            summary = state.translatorsText,
-                            leadingIcon = Icons.Rounded.Groups,
-                            onClick = { showTranslatorsDialog = true },
+                            title = "GitHub",
+                            summary = ABOUT_REPO_URL,
+                            leadingIcon = Icons.Filled.Code,
+                            onClick = { showSourceDialog = true },
                         )
+                        MaterialArrowItem(
+                            index = 1,
+                            count = count,
+                            title = stringResource(R.string.module_releases),
+                            summary = state.latestUrl,
+                            leadingIcon = Icons.Filled.NewReleases,
+                            onClick = actions.onOpenReleases,
+                        )
+                        MaterialArrowItem(
+                            index = 2,
+                            count = count,
+                            title = "Telegram",
+                            summary = ABOUT_TELEGRAM_URL,
+                            leadingIcon = Icons.AutoMirrored.Filled.Chat,
+                            onClick = actions.onOpenTelegram,
+                        )
+                        MaterialArrowItem(
+                            index = 3,
+                            count = count,
+                            title = stringResource(R.string.settings_translation),
+                            summary = stringResource(
+                                R.string.settings_translation_summary,
+                                stringResource(R.string.app_name),
+                            ),
+                            leadingIcon = Icons.Filled.Translate,
+                            onClick = actions.onOpenTranslate,
+                        )
+                        if (state.showTranslators) {
+                            MaterialArrowItem(
+                                index = 4,
+                                count = count,
+                                title = stringResource(R.string.settings_translation_contributors),
+                                summary = state.translatorsText,
+                                leadingIcon = Icons.Filled.Groups,
+                                onClick = { showTranslatorsDialog = true },
+                            )
+                        }
                     }
                 }
             }
 
             // 开源许可
             item(key = "group_license") {
-                SegmentedListGroup {
-                    MaterialArrowItem(
-                        index = 0,
-                        count = 1,
-                        title = "GNU General Public License v3.0",
-                        summary = ABOUT_GPL_V3_URL,
-                        leadingIcon = Icons.Rounded.Gavel,
-                        onClick = { showLicenseDialog = true },
-                    )
+                SegmentedColumn {
+                    SegmentedListGroup {
+                        MaterialArrowItem(
+                            index = 0,
+                            count = 1,
+                            title = "GNU General Public License v3.0",
+                            summary = ABOUT_GPL_V3_URL,
+                            leadingIcon = Icons.Filled.Gavel,
+                            onClick = { showLicenseDialog = true },
+                        )
+                    }
                 }
             }
         }

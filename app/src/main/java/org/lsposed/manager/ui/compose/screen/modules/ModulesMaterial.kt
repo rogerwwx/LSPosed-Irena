@@ -17,7 +17,6 @@
 
 package org.lsposed.manager.ui.compose.screen.modules
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,21 +37,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RemoveCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,11 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -87,12 +84,12 @@ import org.lsposed.manager.R
 import org.lsposed.manager.adapters.AppHelper
 import org.lsposed.manager.ui.compose.components.AppIconImage
 import org.lsposed.manager.ui.compose.components.ExpressiveConfirmDialog
-import org.lsposed.manager.ui.compose.components.ExpressiveEmptyState
 import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
-import org.lsposed.manager.ui.compose.components.ExpressiveSearchField
+import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
+import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.ExpressiveTabRow
-import org.lsposed.manager.ui.compose.components.expressiveCardColor
+import org.lsposed.manager.ui.compose.components.TonalCard
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
 /**
@@ -157,7 +154,7 @@ internal fun CompileSpeedDialogMaterial(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Check,
+                            imageVector = Icons.Filled.Check,
                             contentDescription = null,
                             tint = LocalSemanticColors.current.successCardContent,
                         )
@@ -181,7 +178,7 @@ internal fun CompileSpeedDialogMaterial(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
+                            imageVector = Icons.Filled.Error,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
                         )
@@ -205,7 +202,8 @@ internal fun CompileSpeedDialogMaterial(
 }
 
 /**
- * Material 3 Expressive 皮肤下的模块列表页视图。
+ * Material 3 Expressive 皮肤下的模块列表页视图（对齐官方 `ModulesScreenMaterial`：
+ * `ExpressiveLargeTopAppBar` + 弹簧动画 `ExpressiveSearchBar` + 无底部 FAB + `TonalCard`）。
  */
 @Composable
 internal fun ModulesMaterial(
@@ -223,40 +221,71 @@ internal fun ModulesMaterial(
     val activeUser = state.activeUser
     val sortFieldLabels = state.texts.sortFieldLabels
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ExpressiveLargeTopAppBar(
-                title = stringResource(R.string.Modules),
-                subtitle = state.texts.subtitle,
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    IconButton(onClick = callbacks.onToggleSearch) {
-                        Icon(
-                            imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = null,
-                        )
-                    }
-
-                    Box {
-                        IconButton(onClick = { showSortMenu = true }) {
+    ExpressiveScaffold(
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveLargeTopAppBar(
+                    title = stringResource(R.string.Modules),
+                    subtitle = state.texts.subtitle,
+                    scrollBehavior = scrollBehavior,
+                    actions = {
+                        IconButton(onClick = callbacks.onToggleSearch) {
                             Icon(
-                                imageVector = Icons.Rounded.Sort,
-                                contentDescription = stringResource(R.string.menu_sort),
+                                imageVector = if (state.searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = null,
                             )
                         }
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false },
-                        ) {
-                            val currentField = (state.sortMode / 2).coerceIn(0, 3)
-                            val isReversed = state.sortMode % 2 != 0
-                            sortFieldLabels.forEachIndexed { index, label ->
+
+                        if (showUserTabs && activeUser != null) {
+                            IconButton(onClick = callbacks.onOpenPickUserModuleDialog) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.add_module_to_user),
+                                )
+                            }
+                        }
+
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = stringResource(R.string.menu_sort),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false },
+                            ) {
+                                val currentField = (state.sortMode / 2).coerceIn(0, 3)
+                                val isReversed = state.sortMode % 2 != 0
+                                sortFieldLabels.forEachIndexed { index, label ->
+                                    DropdownMenuItem(
+                                        text = { Text(text = label) },
+                                        trailingIcon = if (currentField == index) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            val next = index * 2 + if (isReversed) 1 else 0
+                                            callbacks.onSortModeChange(next)
+                                            showSortMenu = false
+                                        },
+                                    )
+                                }
+                                HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text(text = label) },
-                                    trailingIcon = if (currentField == index) {
+                                    text = { Text(text = stringResource(R.string.sort_reverse)) },
+                                    trailingIcon = if (isReversed) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Rounded.Check,
+                                                imageVector = Icons.Filled.Check,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -265,149 +294,136 @@ internal fun ModulesMaterial(
                                         null
                                     },
                                     onClick = {
-                                        val next = index * 2 + if (isReversed) 1 else 0
+                                        val next = if (state.sortMode % 2 == 0) state.sortMode + 1 else state.sortMode - 1
                                         callbacks.onSortModeChange(next)
                                         showSortMenu = false
                                     },
                                 )
                             }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.sort_reverse)) },
-                                trailingIcon = if (isReversed) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    val next = if (state.sortMode % 2 == 0) state.sortMode + 1 else state.sortMode - 1
-                                    callbacks.onSortModeChange(next)
-                                    showSortMenu = false
-                                },
-                            )
                         }
-                    }
 
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = null,
-                            )
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = null,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                            ) {
+                                if (showUserTabs && activeUser != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(text = stringResource(R.string.add_module_to_user)) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            callbacks.onOpenPickUserModuleDialog()
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.menuReload)) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        callbacks.onRefresh()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = state.texts.disableAllLabel) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        callbacks.onRequestDisableAll()
+                                    },
+                                )
+                            }
                         }
-                        DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.menuReload)) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    callbacks.onRefresh()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(text = state.texts.disableAllLabel) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    callbacks.onRequestDisableAll()
-                                },
-                            )
-                        }
-                    }
-                },
-            )
+                    },
+                )
 
-            if (state.searchExpanded) {
-                ExpressiveSearchField(
+                ExpressiveSearchBar(
+                    visible = state.searchExpanded,
                     query = state.searchQuery,
                     onQueryChange = callbacks.onSearchQueryChange,
+                    onClose = callbacks.onToggleSearch,
                     placeholder = stringResource(R.string.Modules),
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 8.dp),
                 )
-            }
 
-            if (showUserTabs) {
-                ExpressiveTabRow(
-                    selectedTabIndex = state.selectedUserIndex.coerceIn(0, (users.size - 1).coerceAtLeast(0)),
-                    tabs = users.map { it.name ?: "User ${it.id}" },
-                    onSelect = callbacks.onSelectUserIndex,
-                )
+                if (showUserTabs) {
+                    ExpressiveTabRow(
+                        selectedTabIndex = state.selectedUserIndex.coerceIn(0, (users.size - 1).coerceAtLeast(0)),
+                        tabs = users.map { it.name ?: "User ${it.id}" },
+                        onSelect = callbacks.onSelectUserIndex,
+                    )
+                }
             }
-
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing || !state.snapshot.isLoaded,
-                onRefresh = callbacks.onRefresh,
-                modifier = Modifier.weight(1f),
+        },
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing || !state.snapshot.isLoaded,
+            onRefresh = callbacks.onRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-                val bottomPad = contentPadding.calculateBottomPadding() + 16.dp + if (showUserTabs) 72.dp else 0.dp
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 12.dp,
-                        bottom = bottomPad,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (state.snapshot.isLoaded && state.displayModules.isEmpty()) {
-                        item(key = "empty") {
-                            ExpressiveEmptyState(
-                                icon = Icons.Rounded.Extension,
-                                title = stringResource(R.string.list_empty),
-                            )
-                        }
-                    } else {
-                        items(
-                            items = state.displayModules,
-                            key = { "${it.module.packageName}!${it.module.userId}" },
-                        ) { item ->
-                            ModuleCardMaterial(
-                                item = item,
-                                users = users,
-                                showUserBadge = showUserTabs || item.module.userId != 0,
-                                outdatedApiBadge = state.texts.outdatedApiBadge,
-                                onOpenDetail = { callbacks.onOpenDetail(item) },
-                                onToggleEnabled = { checked -> callbacks.onToggleEnabled(item, checked) },
-                                onLaunch = { callbacks.onLaunch(item) },
-                                onOtherApp = { callbacks.onOtherApp(item) },
-                                onAppInfo = { callbacks.onAppInfo(item) },
-                                onViewInRepo = { callbacks.onViewInRepo(item) },
-                                onCompileSpeed = { callbacks.onCompileSpeed(item) },
-                                onResetScopeRequest = { callbacks.onResetScopeRequest(item) },
-                                onRequestInstallToUser = { user -> callbacks.onRequestInstallToUser(item, user) },
-                                onRequestUninstall = { callbacks.onRequestUninstall(item) },
-                                canInstallToUser = { user -> callbacks.canInstallToUser(item, user) },
+                if (state.snapshot.isLoaded && state.displayModules.isEmpty()) {
+                    item(key = "empty") {
+                        // list_empty 已自带官方 "¯\\_(ツ)_/¯" 颜文字与空空如也文案
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 32.dp, vertical = 72.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.list_empty),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
+                } else {
+                    items(
+                        items = state.displayModules,
+                        key = { "${it.module.packageName}!${it.module.userId}" },
+                    ) { item ->
+                        ModuleCardMaterial(
+                            item = item,
+                            users = users,
+                            showUserBadge = showUserTabs || item.module.userId != 0,
+                            outdatedApiBadge = state.texts.outdatedApiBadge,
+                            onOpenDetail = { callbacks.onOpenDetail(item) },
+                            onToggleEnabled = { checked -> callbacks.onToggleEnabled(item, checked) },
+                            onLaunch = { callbacks.onLaunch(item) },
+                            onOtherApp = { callbacks.onOtherApp(item) },
+                            onAppInfo = { callbacks.onAppInfo(item) },
+                            onViewInRepo = { callbacks.onViewInRepo(item) },
+                            onCompileSpeed = { callbacks.onCompileSpeed(item) },
+                            onResetScopeRequest = { callbacks.onResetScopeRequest(item) },
+                            onRequestInstallToUser = { user -> callbacks.onRequestInstallToUser(item, user) },
+                            onRequestUninstall = { callbacks.onRequestUninstall(item) },
+                            canInstallToUser = { user -> callbacks.canInstallToUser(item, user) },
+                        )
+                    }
                 }
-            }
-        }
-
-        if (showUserTabs && activeUser != null) {
-            FloatingActionButton(
-                onClick = callbacks.onOpenPickUserModuleDialog,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.add_module_to_user),
-                )
             }
         }
     }
@@ -451,7 +467,7 @@ internal fun ModulesMaterial(
         onDismiss = callbacks.onDismissInstallToUser,
     )
 
-    // 多用户场景 FAB 选择安装到当前用户弹窗
+    // 多用户场景选择安装到当前用户弹窗
     if (state.showPickUserModuleDialog && activeUser != null) {
         AlertDialog(
             onDismissRequest = callbacks.onDismissPickUserModuleDialog,
@@ -573,24 +589,17 @@ private fun ModuleCardMaterial(
     val versionPart = "${module.versionName ?: ""} (${module.versionCode})".trim()
     val moduleApi = if (module.targetVersion > 0) module.targetVersion else module.minVersion
     val contentAlpha = if (item.enabled) 1f else 0.62f
-    val cardShape = RoundedCornerShape(24.dp)
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .combinedClickable(
-                onClick = onOpenDetail,
-                onLongClick = openMenu,
-            ),
-        shape = cardShape,
-        color = expressiveCardColor(),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    TonalCard(
+        onClick = onOpenDetail,
+        onLongClick = openMenu,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -600,7 +609,7 @@ private fun ModuleCardMaterial(
                     packageInfo = module.pkg,
                     packageName = module.packageName,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .alpha(contentAlpha),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -618,11 +627,12 @@ private fun ModuleCardMaterial(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${module.packageName} · $versionPart",
+                        text = stringResource(R.string.app_version, versionPart),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alpha(0.7f),
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -668,7 +678,7 @@ private fun ModuleCardMaterial(
                 Box {
                     IconButton(onClick = openMenu) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = Icons.Filled.MoreVert,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -709,6 +719,7 @@ private fun ModuleCardMaterial(
                                 },
                             )
                         }
+                        HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text(text = stringResource(R.string.compile_speed)) },
                             onClick = {
@@ -763,17 +774,25 @@ private fun ModuleCardMaterial(
 
             if (item.warningText != null) {
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(8.dp))
+                val warningTint = if (item.isOutdatedModernApi) {
+                    semantic.noticeCardContent
+                } else {
+                    semantic.errorCardContent
+                }
+                val warningIcon = if (item.isOutdatedModernApi) {
+                    Icons.Filled.RemoveCircle
+                } else {
+                    Icons.Filled.Error
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Warning,
+                        imageVector = warningIcon,
                         contentDescription = null,
-                        tint = semantic.errorCardContent,
+                        tint = warningTint,
                         modifier = Modifier
                             .size(16.dp)
                             .padding(top = 2.dp),
@@ -781,7 +800,7 @@ private fun ModuleCardMaterial(
                     Text(
                         text = item.warningText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = semantic.errorCardContent,
+                        color = warningTint,
                     )
                 }
             }

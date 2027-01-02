@@ -1,5 +1,6 @@
 # Keep Gson repo model classes and serialized fields
 -keep class org.lsposed.manager.repo.model.** { *; }
+-keep class org.lsposed.manager.repo.RepoLoader$ModuleListPage { *; }
 
 # Keep manager entrypoints and parasitic-mode host contract
 -keep class org.lsposed.manager.App { *; }

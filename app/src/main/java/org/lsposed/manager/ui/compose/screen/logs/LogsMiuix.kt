@@ -45,8 +45,7 @@ import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
@@ -64,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -84,13 +84,11 @@ import org.lsposed.manager.ui.compose.components.EmptyStateView
 import org.lsposed.manager.ui.compose.components.LSPosedConfirmDialog
 import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
 import org.lsposed.manager.ui.compose.components.MiuixSearchField
-import org.lsposed.manager.ui.compose.components.StatusBadge
 import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -109,6 +107,16 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val LogBadgeInfoColor = Color(0xFF81C784)
+private val LogBadgeWarnColor = Color(0xFFFFB74D)
+private val LogBadgeDebugColor = Color(0xFF69C0FF)
+private val LogBadgeErrorColor = Color(0xFFE57373)
+private val LogRemoteBadgeColor = Color(0xFF7E57C2)
+
+/**
+ * Miuix 皮肤日志页面：对齐官方 `LogsScreenMiuix` 精简顶栏（无底部 FAB），
+ * 将视图切换、自动换行、滚顶/滚底、导出与清空全部收进 Miuix 弹出菜单。
+ */
 @Composable
 internal fun LogsMiuix(
     state: LogsUiState,
@@ -138,6 +146,40 @@ internal fun LogsMiuix(
                                 contentDescription = stringResource(R.string.Logs),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
+                        }
+                        Box {
+                            IconButton(onClick = { actions.onShowFilterMenuChange(true) }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterList,
+                                    contentDescription = stringResource(R.string.logs_level_all),
+                                    tint = if (state.levelFilter != LogLevelFilter.All) {
+                                        MiuixTheme.colorScheme.primary
+                                    } else {
+                                        MiuixTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            OverlayListPopup(
+                                show = state.showFilterMenu,
+                                alignment = PopupPositionProvider.Align.End,
+                                onDismissRequest = { actions.onShowFilterMenuChange(false) },
+                            ) {
+                                ListPopupColumn {
+                                    LogLevelFilter.entries.forEach { filter ->
+                                        val label = if (filter == LogLevelFilter.All) {
+                                            stringResource(R.string.logs_level_all)
+                                        } else {
+                                            filter.code.orEmpty()
+                                        }
+                                        LogPopupMenuItemMiuix(
+                                            title = label,
+                                            icon = null,
+                                            checked = state.levelFilter == filter,
+                                            onClick = { actions.onSelectLevelFilter(filter) },
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Box {
                             IconButton(onClick = { actions.onShowMenuChange(true) }) {
@@ -242,60 +284,12 @@ internal fun LogsMiuix(
                                     query = state.searchQuery,
                                     onQueryChange = actions.onSearchQueryChange,
                                     placeholder = stringResource(R.string.Logs),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                LogLevelFilter.entries.forEach { filter ->
-                                    val label = if (filter == LogLevelFilter.All) {
-                                        stringResource(R.string.logs_level_all)
-                                    } else {
-                                        filter.code.orEmpty()
-                                    }
-                                    LogLevelFilterChipMiuix(
-                                        label = label,
-                                        selected = state.levelFilter == filter,
-                                        onClick = { actions.onSelectLevelFilter(filter) },
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                LogLevelFilterChipMiuix(
-                                    label = if (state.parsedView) {
-                                        stringResource(R.string.logs_parsed_view)
-                                    } else {
-                                        stringResource(R.string.logs_raw_view)
-                                    },
-                                    selected = state.parsedView,
-                                    onClick = actions.onToggleParsedView,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
                         }
                     },
                 )
-            },
-            floatingActionButton = {
-                if (state.totalItemCount > 0) {
-                    FloatingActionButton(onClick = actions.onFabScrollToggle) {
-                        Icon(
-                            imageVector = if (state.isNearBottom) {
-                                Icons.Rounded.KeyboardArrowUp
-                            } else {
-                                Icons.Rounded.KeyboardArrowDown
-                            },
-                            contentDescription = stringResource(
-                                if (state.isNearBottom) R.string.scroll_top else R.string.scroll_bottom,
-                            ),
-                            tint = MiuixTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
             },
         ) { innerPadding ->
             val backdropModifier = if (localBackdrop != null) {
@@ -341,12 +335,38 @@ internal fun LogsMiuix(
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
                                 top = innerPadding.calculateTopPadding() + 8.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 92.dp,
+                                bottom = innerPadding.calculateBottomPadding() + 24.dp,
                                 start = 12.dp,
                                 end = 12.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(if (state.parsedView) 8.dp else 2.dp),
                         ) {
+                            if (state.levelFilter != LogLevelFilter.All) {
+                                item(key = "active_filter") {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(MiuixTheme.colorScheme.primaryContainer)
+                                            .clickable { actions.onSelectLevelFilter(LogLevelFilter.All) }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = state.levelFilter.code.orEmpty(),
+                                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MiuixTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.logs_level_all),
+                                            tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+
                             if (state.verbose && !state.loadedLogs.verboseEnabled) {
                                 item(key = "verbose_notice") {
                                     Row(
@@ -462,17 +482,16 @@ private fun ParsedLogCardMiuix(
     onToggleExpand: () -> Unit,
     onHoldCopy: () -> Unit,
 ) {
-    val semanticColors = LocalSemanticColors.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val holdProgress = remember(entry.id) { Animatable(0f) }
     var holdAnimJob by remember(entry.id) { mutableStateOf<Job?>(null) }
 
-    val (badgeBg, badgeFg) = when (entry.level) {
-        "E", "F" -> semanticColors.errorCardBg to semanticColors.errorCardContent
-        "W" -> semanticColors.noticeCardBg to semanticColors.noticeCardContent
-        "I" -> MiuixTheme.colorScheme.primaryContainer to MiuixTheme.colorScheme.onPrimaryContainer
-        else -> MiuixTheme.colorScheme.surfaceContainerHigh to MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val badgeColor = when (entry.level) {
+        "E", "F" -> LogBadgeErrorColor
+        "W" -> LogBadgeWarnColor
+        "I" -> LogBadgeInfoColor
+        else -> LogBadgeDebugColor
     }
 
     Card(
@@ -512,25 +531,44 @@ private fun ParsedLogCardMiuix(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    MiuixTheme.colorScheme.primary.copy(alpha = 0.08f * holdProgress.value),
+                    MiuixTheme.colorScheme.primary.copy(alpha = 0.09f * holdProgress.value),
                 ),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (!entry.level.isNullOrEmpty()) {
-                        StatusBadge(
-                            text = entry.level,
-                            containerColor = badgeBg,
-                            contentColor = badgeFg,
+                        LogLetterBadgeMiuix(
+                            letter = entry.level,
+                            color = badgeColor,
                         )
+                    }
+                    if (entry.uid == "0") {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(LogRemoteBadgeColor)
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "UID 0",
+                                style = MiuixTheme.textStyles.footnote2.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     Text(
                         text = "${entry.tag} (${entry.uid}:${entry.pid})",
@@ -549,7 +587,7 @@ private fun ParsedLogCardMiuix(
                 }
 
                 if (entry.message.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     val textModifier = if (wordWrap) {
                         Modifier.fillMaxWidth()
                     } else {
@@ -560,9 +598,10 @@ private fun ParsedLogCardMiuix(
                     Text(
                         text = entry.message,
                         modifier = textModifier,
-                        style = MiuixTheme.textStyles.footnote1.copy(
+                        style = MiuixTheme.textStyles.body2.copy(
+                            fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace,
-                            lineHeight = 17.sp,
+                            lineHeight = 18.sp,
                         ),
                         color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         softWrap = wordWrap,
@@ -582,6 +621,31 @@ private fun ParsedLogCardMiuix(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LogLetterBadgeMiuix(
+    letter: String,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(14.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 10.sp,
+            ),
+            color = Color(0xFF1A1A1A),
+            maxLines = 1,
+        )
     }
 }
 
@@ -644,9 +708,10 @@ private fun RawLogLineItemMiuix(
         Text(
             text = text,
             modifier = textModifier,
-            style = MiuixTheme.textStyles.footnote2.copy(
+            style = MiuixTheme.textStyles.body2.copy(
+                fontSize = 13.sp,
                 fontFamily = FontFamily.Monospace,
-                lineHeight = 15.sp,
+                lineHeight = 18.sp,
             ),
             color = MiuixTheme.colorScheme.onSurfaceSecondary,
             softWrap = wordWrap,
@@ -660,41 +725,6 @@ private fun RawLogLineItemMiuix(
                     .background(MiuixTheme.colorScheme.primary),
             )
         }
-    }
-}
-
-@Composable
-private fun LogLevelFilterChipMiuix(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val bgColor = if (selected) {
-        MiuixTheme.colorScheme.primaryContainer
-    } else {
-        MiuixTheme.colorScheme.surfaceContainerHigh
-    }
-    val fgColor = if (selected) {
-        MiuixTheme.colorScheme.onPrimaryContainer
-    } else {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
-    }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = fgColor,
-            maxLines = 1,
-        )
     }
 }
 

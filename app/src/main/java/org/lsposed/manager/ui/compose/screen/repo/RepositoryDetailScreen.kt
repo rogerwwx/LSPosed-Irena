@@ -28,12 +28,16 @@ import android.text.style.StyleSpan
 import android.text.style.URLSpan
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -41,12 +45,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
@@ -60,6 +67,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.launch
@@ -86,9 +94,9 @@ private const val GITHUB_BASE_URL = "https://github.com"
 private const val ASSET_PREFIX = "/android_asset/"
 private const val ANCHOR_SCHEME = "lsposed-anchor:"
 
-internal const val TAB_INFO = 0
-internal const val TAB_README = 1
-internal const val TAB_RELEASES = 2
+internal const val TAB_README = 0
+internal const val TAB_RELEASES = 1
+internal const val TAB_INFO = 2
 
 @Immutable
 internal data class RepositoryDetailUiState(
@@ -270,109 +278,239 @@ private fun filterReleasesByChannel(
     }
 }
 
+private fun androidx.compose.ui.graphics.Color.toCssHex(): String {
+    val argb = toArgb()
+    val r = (argb ushr 16) and 0xFF
+    val g = (argb ushr 8) and 0xFF
+    val b = argb and 0xFF
+    return String.format(Locale.US, "#%02X%02X%02X", r, g, b)
+}
+
+private fun injectDynamicThemeCss(
+    html: String,
+    isDark: Boolean,
+    textColor: androidx.compose.ui.graphics.Color,
+    linkColor: androidx.compose.ui.graphics.Color,
+): String {
+    val colorScheme = if (isDark) "dark" else "light"
+    val themeStyle = """
+        <style id="lsposed-theme-override">
+            :root {
+                color-scheme: $colorScheme;
+                --background: transparent;
+                --textPrimary: ${textColor.toCssHex()};
+                --link: ${linkColor.toCssHex()};
+            }
+            html, body {
+                background: transparent !important;
+                background-color: transparent !important;
+                color: var(--textPrimary);
+            }
+        </style>
+    """.trimIndent()
+    val headCloseIdx = html.indexOf("</head>", ignoreCase = true)
+    return if (headCloseIdx >= 0) {
+        html.substring(0, headCloseIdx) + "\n" + themeStyle + "\n" + html.substring(headCloseIdx)
+    } else {
+        themeStyle + "\n" + html
+    }
+}
+
+private fun destroyWebViewSafely(webView: WebView?) {
+    if (webView == null) return
+    runCatching {
+        webView.stopLoading()
+        webView.webViewClient = WebViewClient()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.removeAllViews()
+        webView.destroy()
+    }
+}
+
 /**
  * Miuix 与 Material 双皮肤共用的 README WebView 渲染组件。
+ *
+ * 三重防护：
+ * 1. 仅在页面可见时创建 WebView，并强制最小高度 `240.dp`，避免离屏 `0px` 渲染进程被回收；
+ * 2. 覆写 [WebViewClient.onRenderProcessGone] 并始终返回 `true`，销毁失效实例后最多重建 1 次；
+ * 3. 构造异常或第 2 次崩溃时永久降级为原生富文本与“在浏览器中打开”按钮。
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun RepoReadmeWebView(
+    moduleKey: String,
     rawReadme: String,
     scrollState: ScrollState,
+    textColor: androidx.compose.ui.graphics.Color,
+    linkColor: androidx.compose.ui.graphics.Color,
+    isPageVisible: Boolean,
     modifier: Modifier = Modifier,
     onOpenUrl: (String) -> Unit,
+    fallbackContent: @Composable (AnnotatedString) -> Unit,
 ) {
     val context = LocalContext.current
     val isDark = LocalSemanticColors.current.isDark
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val coroutineScope = rememberCoroutineScope()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val currentIsPageVisible by rememberUpdatedState(isPageVisible)
 
-    // 将 file:///android_asset/ 映射为同源 https://github.com/android_asset/ 并由 shouldInterceptRequest 本地代理。
-    val renderedHtml = remember(rawReadme, isDark, isRtl) {
-        WebViewHtmlHelper.renderHtml(rawReadme, isDark, isRtl)
-            .replace("file:///android_asset/", "$GITHUB_BASE_URL$ASSET_PREFIX")
-    }
-    var lastLoadedHtml by remember { mutableStateOf<String?>(null) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    // 以 moduleKey 为作用域记录崩溃次数与降级状态，避免 README 内容刷新后重置保护计数。
+    var renderCrashCount by remember(moduleKey) { mutableIntStateOf(0) }
+    var fallbackMode by remember(moduleKey) { mutableStateOf(false) }
+    var webViewKey by remember(moduleKey) { mutableIntStateOf(0) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewRef?.let { wv ->
-                wv.stopLoading()
-                wv.webViewClient = WebViewClient()
-                (wv.parent as? ViewGroup)?.removeView(wv)
-                wv.removeAllViews()
-                wv.destroy()
-            }
-            webViewRef = null
+    if (fallbackMode) {
+        val fallbackAnnotated = remember(rawReadme, linkColor, onOpenUrl) {
+            buildStyledHtmlAnnotatedString(rawReadme, linkColor, onOpenUrl)
         }
+        fallbackContent(fallbackAnnotated)
+        return
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            WebView(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-                setBackgroundColor(Color.TRANSPARENT)
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                settings.apply {
-                    // 仅用于 markdown.js 锚点回调与页面交互，禁用窗口打开及本地文件直读。
-                    javaScriptEnabled = true
-                    javaScriptCanOpenWindowsAutomatically = false
-                    offscreenPreRaster = true
-                    domStorageEnabled = true
-                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    allowContentAccess = false
-                    allowFileAccess = false
-                    setGeolocationEnabled(false)
-                    cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                    textZoom = 80
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): Boolean {
-                        val urlStr = request?.url?.toString() ?: return false
-                        if (urlStr.startsWith(ANCHOR_SCHEME)) {
-                            val yPx = urlStr.removePrefix(ANCHOR_SCHEME).toIntOrNull()
-                            if (yPx != null) {
-                                coroutineScope.launch {
-                                    scrollState.animateScrollTo(yPx.coerceAtLeast(0))
-                                }
-                            }
-                            return true
-                        }
-                        onOpenUrl(urlStr)
-                        return true
-                    }
+    if (!isPageVisible) {
+        return
+    }
 
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): WebResourceResponse? {
-                        return request?.let { interceptRepoWebRequest(context, it) }
+    // 将 file:///android_asset/ 映射为同源 https://github.com/android_asset/ 并由 shouldInterceptRequest 本地代理，
+    // 同时注入当前皮肤动态文字色与链接色 CSS 变量。
+    val renderedHtml = remember(rawReadme, isDark, isRtl, textColor, linkColor) {
+        val baseHtml = WebViewHtmlHelper.renderHtml(rawReadme, isDark, isRtl)
+            .replace("file:///android_asset/", "$GITHUB_BASE_URL$ASSET_PREFIX")
+        injectDynamicThemeCss(
+            html = baseHtml,
+            isDark = isDark,
+            textColor = textColor,
+            linkColor = linkColor,
+        )
+    }
+
+    key(webViewKey) {
+        var lastLoadedHtml by remember(webViewKey) { mutableStateOf<String?>(null) }
+        var webViewRef by remember(webViewKey) { mutableStateOf<WebView?>(null) }
+
+        DisposableEffect(webViewKey) {
+            onDispose {
+                val toDestroy = webViewRef
+                webViewRef = null
+                destroyWebViewSafely(toDestroy)
+            }
+        }
+
+        AndroidView(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 240.dp),
+            factory = { ctx ->
+                try {
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        )
+                        setBackgroundColor(Color.TRANSPARENT)
+                        isVerticalScrollBarEnabled = false
+                        isHorizontalScrollBarEnabled = false
+                        settings.apply {
+                            // 仅用于 markdown.js 锚点回调与页面交互，禁用窗口打开及本地文件直读。
+                            javaScriptEnabled = true
+                            javaScriptCanOpenWindowsAutomatically = false
+                            offscreenPreRaster = true
+                            domStorageEnabled = true
+                            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            allowContentAccess = false
+                            allowFileAccess = false
+                            setGeolocationEnabled(false)
+                            cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                            textZoom = 80
+                        }
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val urlStr = request?.url?.toString() ?: return false
+                                if (urlStr.startsWith(ANCHOR_SCHEME)) {
+                                    val yPx = urlStr.removePrefix(ANCHOR_SCHEME).toIntOrNull()
+                                    if (yPx != null) {
+                                        coroutineScope.launch {
+                                            scrollState.animateScrollTo(yPx.coerceAtLeast(0))
+                                        }
+                                    }
+                                    return true
+                                }
+                                onOpenUrl(urlStr)
+                                return true
+                            }
+
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): WebResourceResponse? {
+                                return request?.let { interceptRepoWebRequest(context, it) }
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: RenderProcessGoneDetail?,
+                            ): Boolean {
+                                Log.w(
+                                    App.TAG,
+                                    "RepoReadme WebView render process gone (didCrash=${detail?.didCrash()}, priority=${detail?.rendererPriorityAtExit()})",
+                                )
+                                val dead = view ?: webViewRef
+                                if (dead === webViewRef) {
+                                    webViewRef = null
+                                }
+                                // 严格按 Android 官方规范移除并销毁已崩溃的 WebView，防止宿主被连带杀死。
+                                destroyWebViewSafely(dead)
+                                lastLoadedHtml = null
+                                mainHandler.post {
+                                    val nextCount = renderCrashCount + 1
+                                    renderCrashCount = nextCount
+                                    if (nextCount == 1 && currentIsPageVisible) {
+                                        webViewKey++
+                                    } else {
+                                        fallbackMode = true
+                                    }
+                                }
+                                return true
+                            }
+                        }
+                        webViewRef = this
+                    }
+                } catch (t: Throwable) {
+                    Log.e(App.TAG, "Failed to construct RepoReadme WebView", t)
+                    mainHandler.post { fallbackMode = true }
+                    FrameLayout(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        )
                     }
                 }
-                webViewRef = this
-            }
-        },
-        update = { webView ->
-            if (lastLoadedHtml != renderedHtml) {
-                lastLoadedHtml = renderedHtml
-                webView.loadDataWithBaseURL(
-                    GITHUB_BASE_URL,
-                    renderedHtml,
-                    "text/html",
-                    StandardCharsets.UTF_8.name(),
-                    null,
-                )
-            }
-        },
-    )
+            },
+            update = { view ->
+                val webView = view as? WebView ?: return@AndroidView
+                if (webView !== webViewRef) return@AndroidView
+                if (lastLoadedHtml != renderedHtml) {
+                    lastLoadedHtml = renderedHtml
+                    runCatching {
+                        webView.loadDataWithBaseURL(
+                            GITHUB_BASE_URL,
+                            renderedHtml,
+                            "text/html",
+                            StandardCharsets.UTF_8.name(),
+                            null,
+                        )
+                    }.onFailure { t ->
+                        Log.e(App.TAG, "Failed to load README HTML into WebView", t)
+                        fallbackMode = true
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -388,12 +526,13 @@ fun RepositoryDetailScreen(packageName: String) {
 
     val snackbarController = rememberAppSnackbarController()
 
+    // 对齐官方 v2.2.3 标签顺序：自述文件 -> 版本 -> 信息。
     val tabs = listOf(
-        stringResource(R.string.module_information),
         stringResource(R.string.module_readme),
         stringResource(R.string.module_releases),
+        stringResource(R.string.module_information),
     )
-    val pagerState = rememberPagerState(initialPage = TAB_INFO, pageCount = { tabs.size })
+    val pagerState = rememberPagerState(initialPage = TAB_README, pageCount = { tabs.size })
 
     var module by remember(packageName) { mutableStateOf(repoLoader.getOnlineModule(packageName)) }
     var repoLoaded by remember { mutableStateOf(repoLoader.isRepoLoaded) }

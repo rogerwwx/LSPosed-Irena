@@ -17,6 +17,9 @@
 
 package org.lsposed.manager.ui.compose.screen.modules
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -54,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -76,8 +82,6 @@ import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -92,6 +96,9 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val WarningBarColor = Color(0xFFF5A623)
+private val WarningBarLightText = Color(0xFF8C5300)
 
 /**
  * Miuix 皮肤下的 dexopt `speed` 编译弹窗。
@@ -195,7 +202,7 @@ internal fun CompileSpeedDialogMiuix(
 }
 
 /**
- * Miuix 皮肤下的模块列表页视图。
+ * Miuix 皮肤下的模块列表页视图（对齐官方 `ModulesScreenMiuix`：内嵌搜索栏、无悬浮 FAB、`50.dp` 图标 / `16.dp` 卡片内距）。
  */
 @Composable
 internal fun ModulesMiuix(
@@ -213,198 +220,194 @@ internal fun ModulesMiuix(
     val activeUser = state.activeUser
     val sortFieldLabels = state.texts.sortFieldLabels
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            LSPosedTopAppBar(
-                title = stringResource(R.string.Modules),
-                subtitle = state.texts.subtitle,
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    IconButton(onClick = callbacks.onToggleSearch) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        LSPosedTopAppBar(
+            title = stringResource(R.string.Modules),
+            subtitle = state.texts.subtitle,
+            scrollBehavior = scrollBehavior,
+            actions = {
+                // 多用户安装入口放在顶栏（遵循官方无悬浮底部 FAB）
+                if (showUserTabs && activeUser != null) {
+                    IconButton(onClick = callbacks.onOpenPickUserModuleDialog) {
                         Icon(
-                            imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = null,
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.add_module_to_user),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
+                }
 
-                    Box {
-                        IconButton(onClick = { showSortMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Sort,
-                                contentDescription = stringResource(R.string.menu_sort),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                        OverlayListPopup(
-                            show = showSortMenu,
-                            alignment = PopupPositionProvider.Align.End,
-                            onDismissRequest = { showSortMenu = false },
-                        ) {
-                            ListPopupColumn {
-                                val currentField = (state.sortMode / 2).coerceIn(0, 3)
-                                val isReversed = state.sortMode % 2 != 0
-                                sortFieldLabels.forEachIndexed { index, label ->
-                                    DropdownImpl(
-                                        text = label,
-                                        optionSize = sortFieldLabels.size + 1,
-                                        isSelected = currentField == index,
-                                        index = index,
-                                        onSelectedIndexChange = {
-                                            val next = index * 2 + if (isReversed) 1 else 0
-                                            callbacks.onSortModeChange(next)
-                                            showSortMenu = false
-                                        },
-                                    )
-                                }
+                IconButton(onClick = callbacks.onToggleSearch) {
+                    Icon(
+                        imageVector = if (state.searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sort,
+                            contentDescription = stringResource(R.string.menu_sort),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                    OverlayListPopup(
+                        show = showSortMenu,
+                        alignment = PopupPositionProvider.Align.End,
+                        onDismissRequest = { showSortMenu = false },
+                    ) {
+                        ListPopupColumn {
+                            val currentField = (state.sortMode / 2).coerceIn(0, 3)
+                            val isReversed = state.sortMode % 2 != 0
+                            sortFieldLabels.forEachIndexed { index, label ->
                                 DropdownImpl(
-                                    text = stringResource(R.string.sort_reverse),
+                                    text = label,
                                     optionSize = sortFieldLabels.size + 1,
-                                    isSelected = isReversed,
-                                    index = sortFieldLabels.size,
+                                    isSelected = currentField == index,
+                                    index = index,
                                     onSelectedIndexChange = {
-                                        val next = if (state.sortMode % 2 == 0) state.sortMode + 1 else state.sortMode - 1
+                                        val next = index * 2 + if (isReversed) 1 else 0
                                         callbacks.onSortModeChange(next)
                                         showSortMenu = false
                                     },
                                 )
                             }
-                        }
-                    }
-
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                        OverlayListPopup(
-                            show = showMoreMenu,
-                            alignment = PopupPositionProvider.Align.End,
-                            onDismissRequest = { showMoreMenu = false },
-                        ) {
-                            ListPopupColumn {
-                                DropdownImpl(
-                                    text = stringResource(R.string.menuReload),
-                                    optionSize = 2,
-                                    isSelected = false,
-                                    index = 0,
-                                    onSelectedIndexChange = {
-                                        showMoreMenu = false
-                                        callbacks.onRefresh()
-                                    },
-                                )
-                                DropdownImpl(
-                                    text = state.texts.disableAllLabel,
-                                    optionSize = 2,
-                                    isSelected = false,
-                                    index = 1,
-                                    onSelectedIndexChange = {
-                                        showMoreMenu = false
-                                        callbacks.onRequestDisableAll()
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                bottomContent = {
-                    if (state.searchExpanded || showUserTabs) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .padding(bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (state.searchExpanded) {
-                                MiuixSearchField(
-                                    query = state.searchQuery,
-                                    onQueryChange = callbacks.onSearchQueryChange,
-                                    placeholder = stringResource(R.string.Modules),
-                                )
-                            }
-                            if (showUserTabs) {
-                                TabRow(
-                                    tabs = users.map { it.name ?: "User ${it.id}" },
-                                    selectedTabIndex = state.selectedUserIndex.coerceIn(0, (users.size - 1).coerceAtLeast(0)),
-                                    onTabSelected = callbacks.onSelectUserIndex,
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-
-            PullToRefresh(
-                isRefreshing = state.isRefreshing || !state.snapshot.isLoaded,
-                onRefresh = callbacks.onRefresh,
-                topAppBarScrollBehavior = scrollBehavior,
-                modifier = Modifier.weight(1f),
-            ) {
-                val bottomPad = contentPadding.calculateBottomPadding() + 16.dp + if (showUserTabs) 72.dp else 0.dp
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = 8.dp,
-                        bottom = bottomPad,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (state.snapshot.isLoaded && state.displayModules.isEmpty()) {
-                        item(key = "empty") {
-                            EmptyStateView(
-                                icon = Icons.Rounded.Extension,
-                                title = stringResource(R.string.list_empty),
-                            )
-                        }
-                    } else {
-                        items(
-                            items = state.displayModules,
-                            key = { "${it.module.packageName}!${it.module.userId}" },
-                        ) { item ->
-                            ModuleCardMiuix(
-                                item = item,
-                                users = users,
-                                showUserBadge = showUserTabs || item.module.userId != 0,
-                                outdatedApiBadge = state.texts.outdatedApiBadge,
-                                onOpenDetail = { callbacks.onOpenDetail(item) },
-                                onToggleEnabled = { checked -> callbacks.onToggleEnabled(item, checked) },
-                                onLaunch = { callbacks.onLaunch(item) },
-                                onOtherApp = { callbacks.onOtherApp(item) },
-                                onAppInfo = { callbacks.onAppInfo(item) },
-                                onViewInRepo = { callbacks.onViewInRepo(item) },
-                                onCompileSpeed = { callbacks.onCompileSpeed(item) },
-                                onResetScopeRequest = { callbacks.onResetScopeRequest(item) },
-                                onRequestInstallToUser = { user -> callbacks.onRequestInstallToUser(item, user) },
-                                onRequestUninstall = { callbacks.onRequestUninstall(item) },
-                                canInstallToUser = { user -> callbacks.canInstallToUser(item, user) },
+                            DropdownImpl(
+                                text = stringResource(R.string.sort_reverse),
+                                optionSize = sortFieldLabels.size + 1,
+                                isSelected = isReversed,
+                                index = sortFieldLabels.size,
+                                onSelectedIndexChange = {
+                                    val next = if (state.sortMode % 2 == 0) state.sortMode + 1 else state.sortMode - 1
+                                    callbacks.onSortModeChange(next)
+                                    showSortMenu = false
+                                },
                             )
                         }
                     }
                 }
-            }
-        }
 
-        if (showUserTabs && activeUser != null) {
-            FloatingActionButton(
-                onClick = callbacks.onOpenPickUserModuleDialog,
+                Box {
+                    IconButton(onClick = { showMoreMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                    OverlayListPopup(
+                        show = showMoreMenu,
+                        alignment = PopupPositionProvider.Align.End,
+                        onDismissRequest = { showMoreMenu = false },
+                    ) {
+                        val moreEntries = buildList<Pair<String, () -> Unit>> {
+                            if (showUserTabs && activeUser != null) {
+                                add(stringResource(R.string.add_module_to_user) to callbacks.onOpenPickUserModuleDialog)
+                            }
+                            add(stringResource(R.string.menuReload) to callbacks.onRefresh)
+                            add(state.texts.disableAllLabel to callbacks.onRequestDisableAll)
+                        }
+                        ListPopupColumn {
+                            moreEntries.forEachIndexed { index, (label, action) ->
+                                DropdownImpl(
+                                    text = label,
+                                    optionSize = moreEntries.size,
+                                    isSelected = false,
+                                    index = index,
+                                    onSelectedIndexChange = {
+                                        showMoreMenu = false
+                                        action()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            bottomContent = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (state.searchExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            MiuixSearchField(
+                                query = state.searchQuery,
+                                onQueryChange = callbacks.onSearchQueryChange,
+                                placeholder = stringResource(R.string.Modules),
+                            )
+                        }
+                    }
+                    if (showUserTabs) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            TabRow(
+                                tabs = users.map { it.name ?: "User ${it.id}" },
+                                selectedTabIndex = state.selectedUserIndex.coerceIn(0, (users.size - 1).coerceAtLeast(0)),
+                                onTabSelected = callbacks.onSelectUserIndex,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+
+        PullToRefresh(
+            isRefreshing = state.isRefreshing || !state.snapshot.isLoaded,
+            onRefresh = callbacks.onRefresh,
+            topAppBarScrollBehavior = scrollBehavior,
+            modifier = Modifier.weight(1f),
+        ) {
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 12.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.add_module_to_user),
-                    tint = MiuixTheme.colorScheme.onPrimary,
-                )
+                if (state.snapshot.isLoaded && state.displayModules.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyStateView(
+                            icon = Icons.Rounded.Extension,
+                            title = stringResource(R.string.list_empty),
+                        )
+                    }
+                } else {
+                    items(
+                        items = state.displayModules,
+                        key = { "${it.module.packageName}!${it.module.userId}" },
+                    ) { item ->
+                        ModuleCardMiuix(
+                            item = item,
+                            users = users,
+                            showUserBadge = showUserTabs || item.module.userId != 0,
+                            outdatedApiBadge = state.texts.outdatedApiBadge,
+                            onOpenDetail = { callbacks.onOpenDetail(item) },
+                            onToggleEnabled = { checked -> callbacks.onToggleEnabled(item, checked) },
+                            onLaunch = { callbacks.onLaunch(item) },
+                            onOtherApp = { callbacks.onOtherApp(item) },
+                            onAppInfo = { callbacks.onAppInfo(item) },
+                            onViewInRepo = { callbacks.onViewInRepo(item) },
+                            onCompileSpeed = { callbacks.onCompileSpeed(item) },
+                            onResetScopeRequest = { callbacks.onResetScopeRequest(item) },
+                            onRequestInstallToUser = { user -> callbacks.onRequestInstallToUser(item, user) },
+                            onRequestUninstall = { callbacks.onRequestUninstall(item) },
+                            canInstallToUser = { user -> callbacks.canInstallToUser(item, user) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -448,7 +451,7 @@ internal fun ModulesMiuix(
         onDismiss = callbacks.onDismissInstallToUser,
     )
 
-    // 多用户场景 FAB 选择安装到当前用户弹窗
+    // 多用户场景选择安装到当前用户弹窗
     OverlayDialog(
         show = state.showPickUserModuleDialog && activeUser != null,
         title = activeUser?.let { stringResource(R.string.install_to_user, it.name ?: "User ${it.id}") }.orEmpty(),
@@ -540,6 +543,7 @@ private fun ModuleCardMiuix(
 ) {
     val semantic = LocalSemanticColors.current
     var showMenu by remember { mutableStateOf(false) }
+    var descriptionExpanded by remember { mutableStateOf(false) }
     var hasLaunchIntent by remember { mutableStateOf(false) }
     var installableUsers by remember { mutableStateOf<List<UserInfo>>(emptyList()) }
 
@@ -567,10 +571,13 @@ private fun ModuleCardMiuix(
     val versionPart = "${module.versionName ?: ""} (${module.versionCode})".trim()
     val moduleApi = if (module.targetVersion > 0) module.targetVersion else module.minVersion
     val contentAlpha = if (item.enabled) 1f else 0.62f
+    val warningContentColor = if (semantic.isDark) WarningBarColor else WarningBarLightText
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        insideMargin = PaddingValues(16.dp),
         showIndication = true,
         onClick = onOpenDetail,
         onLongPress = openMenu,
@@ -584,10 +591,10 @@ private fun ModuleCardMiuix(
                     packageInfo = module.pkg,
                     packageName = module.packageName,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(50.dp)
                         .alpha(contentAlpha),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -602,7 +609,7 @@ private fun ModuleCardMiuix(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${module.packageName} · $versionPart",
+                        text = stringResource(R.string.app_version, versionPart),
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
@@ -623,8 +630,8 @@ private fun ModuleCardMiuix(
                         if (item.isOutdatedModernApi) {
                             StatusBadge(
                                 text = outdatedApiBadge,
-                                containerColor = semantic.noticeCardBg,
-                                contentColor = semantic.noticeCardContent,
+                                containerColor = WarningBarColor.copy(alpha = 0.15f),
+                                contentColor = warningContentColor,
                             )
                         }
                         if (showUserBadge) {
@@ -700,37 +707,45 @@ private fun ModuleCardMiuix(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // 可展开描述（对齐官方 ExpandableModuleDescription 2.dp / 6.dp 间距）
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = item.description.ifBlank { stringResource(R.string.module_empty_description) },
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 2,
+                maxLines = if (descriptionExpanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.alpha(contentAlpha),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(contentAlpha)
+                    .clickable { descriptionExpanded = !descriptionExpanded }
+                    .padding(vertical = 2.dp),
             )
 
+            // 过时/警告提示条（圆角 8.dp，背景 #F5A623 alpha 0.15f，文字 #8C5300 / 深色 #F5A623）
             if (item.warningText != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(WarningBarColor.copy(alpha = 0.15f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Warning,
                         contentDescription = null,
-                        tint = semantic.errorCardContent,
+                        tint = warningContentColor,
                         modifier = Modifier
                             .size(16.dp)
-                            .padding(top = 2.dp),
+                            .padding(top = 1.dp),
                     )
                     Text(
                         text = item.warningText,
                         style = MiuixTheme.textStyles.footnote1,
-                        color = semantic.errorCardContent,
+                        color = warningContentColor,
                     )
                 }
             }

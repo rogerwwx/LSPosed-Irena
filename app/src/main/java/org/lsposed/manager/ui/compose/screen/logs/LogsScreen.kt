@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -117,13 +116,13 @@ internal data class LogsUiState(
     val searchExpanded: Boolean,
     val searchQuery: String,
     val levelFilter: LogLevelFilter,
+    val showFilterMenu: Boolean,
     val showMenu: Boolean,
     val showClearConfirm: Boolean,
     val loadedLogs: LoadedLogs,
     val filteredEntries: List<LogEntry>,
     val filteredRawLines: List<String>,
     val totalItemCount: Int,
-    val isNearBottom: Boolean,
     val hasLoadedOnce: Boolean,
     val isRefreshing: Boolean,
     val expandedEntries: SnapshotStateMap<Int, Boolean>,
@@ -140,12 +139,12 @@ internal class LogsUiActions(
     val onToggleSearch: () -> Unit,
     val onSearchQueryChange: (String) -> Unit,
     val onSelectLevelFilter: (LogLevelFilter) -> Unit,
+    val onShowFilterMenuChange: (Boolean) -> Unit,
     val onShowMenuChange: (Boolean) -> Unit,
     val onShowClearConfirmChange: (Boolean) -> Unit,
     val onReload: () -> Unit,
     val onScrollTop: () -> Unit,
     val onScrollBottom: () -> Unit,
-    val onFabScrollToggle: () -> Unit,
     val onExportLogs: () -> Unit,
     val onClearLogsConfirmed: () -> Unit,
     val onCopyEntry: (String) -> Unit,
@@ -340,6 +339,7 @@ fun LogsScreen() {
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var levelFilter by remember { mutableStateOf(LogLevelFilter.All) }
+    var showFilterMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -402,13 +402,6 @@ fun LogsScreen() {
     }
 
     val totalItemCount = if (parsedView) filteredEntries.size else filteredRawLines.size
-    val isNearBottom by remember(totalItemCount) {
-        derivedStateOf {
-            totalItemCount > 0 &&
-                (listState.firstVisibleItemIndex + listState.layoutInfo.visibleItemsInfo.size) >=
-                totalItemCount - 3
-        }
-    }
 
     val subtitle = if (loadedLogs.verboseEnabled) {
         stringResource(R.string.enabled_verbose_log)
@@ -426,13 +419,13 @@ fun LogsScreen() {
         searchExpanded = searchExpanded,
         searchQuery = searchQuery,
         levelFilter = levelFilter,
+        showFilterMenu = showFilterMenu,
         showMenu = showMenu,
         showClearConfirm = showClearConfirm,
         loadedLogs = loadedLogs,
         filteredEntries = filteredEntries,
         filteredRawLines = filteredRawLines,
         totalItemCount = totalItemCount,
-        isNearBottom = isNearBottom,
         hasLoadedOnce = hasLoadedOnce,
         isRefreshing = isRefreshing,
         expandedEntries = expandedEntries,
@@ -449,7 +442,6 @@ fun LogsScreen() {
         listState,
         snackbarController,
         totalItemCount,
-        isNearBottom,
     ) {
         LogsUiActions(
             onBack = { navController.pop() },
@@ -469,8 +461,18 @@ fun LogsScreen() {
                 if (!searchExpanded) searchQuery = ""
             },
             onSearchQueryChange = { searchQuery = it },
-            onSelectLevelFilter = { levelFilter = it },
-            onShowMenuChange = { showMenu = it },
+            onSelectLevelFilter = {
+                levelFilter = it
+                showFilterMenu = false
+            },
+            onShowFilterMenuChange = { show ->
+                showFilterMenu = show
+                if (show) showMenu = false
+            },
+            onShowMenuChange = { show ->
+                showMenu = show
+                if (show) showFilterMenu = false
+            },
             onShowClearConfirmChange = { showClearConfirm = it },
             onReload = { reloadKey++ },
             onScrollTop = {
@@ -481,15 +483,6 @@ fun LogsScreen() {
             onScrollBottom = {
                 if (totalItemCount > 0) {
                     coroutineScope.launch {
-                        listState.animateScrollToItem(totalItemCount - 1)
-                    }
-                }
-            },
-            onFabScrollToggle = {
-                coroutineScope.launch {
-                    if (isNearBottom) {
-                        listState.animateScrollToItem(0)
-                    } else if (totalItemCount > 0) {
                         listState.animateScrollToItem(totalItemCount - 1)
                     }
                 }

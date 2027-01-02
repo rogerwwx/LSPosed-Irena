@@ -18,7 +18,6 @@
 package org.lsposed.manager.ui.compose.screen.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,21 +27,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,11 +70,11 @@ import org.lsposed.manager.ui.compose.components.StatusBadge
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -76,7 +82,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 首页 Miuix 皮肤视图。
+ * 首页 Miuix 皮肤视图（严格对齐官方 `HomeScreenMiuix`：
+ * `110.dp` 固定高大水印状态色卡 + 2 张带 `24.dp` 图标信息卡 + 单张 2 行 `HomeLinks`）。
  */
 @Composable
 internal fun HomeMiuix(
@@ -106,6 +113,24 @@ internal fun HomeMiuix(
                         )
                     }
                 }
+                if (derived.showUpdateOrInstall) {
+                    IconButton(onClick = actions.onUpdateOrInstallClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = stringResource(
+                                if (derived.isInstallMode) R.string.install else R.string.need_update,
+                            ),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                IconButton(onClick = actions.onRefresh) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.menuReload),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
             },
         )
 
@@ -119,7 +144,7 @@ internal fun HomeMiuix(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 主状态大卡片
+            // 1. 固定 110.dp 大彩底水印 Hero 状态卡
             item(key = "status_hero") {
                 MiuixStatusHeroCard(
                     state = state,
@@ -128,7 +153,7 @@ internal fun HomeMiuix(
                 )
             }
 
-            // 更新 / 安装提示卡
+            // 2. 更新 / 安装提示卡
             if (derived.showUpdateOrInstall) {
                 item(key = "update_card") {
                     MiuixNoticeActionCard(
@@ -173,9 +198,9 @@ internal fun HomeMiuix(
                     MiuixNoticeActionCard(
                         title = stringResource(derived.frameworkWarningTitleRes),
                         summary = derived.frameworkWarningSummary,
-                        containerColor = semantic.noticeCardBg,
-                        contentColor = semantic.noticeCardContent,
-                        icon = Icons.Rounded.WarningAmber,
+                        containerColor = semantic.errorCardBg,
+                        contentColor = semantic.errorCardContent,
+                        icon = Icons.Rounded.ErrorOutline,
                     )
                 }
             }
@@ -193,93 +218,8 @@ internal fun HomeMiuix(
                 }
             }
 
-            // 快捷入口卡片
-            item(key = "quick_actions") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    if (state.binderAlive) {
-                        ArrowPreference(
-                            title = stringResource(R.string.Logs),
-                            startAction = {
-                                Icon(
-                                    imageVector = Icons.Rounded.BugReport,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .size(22.dp),
-                                )
-                            },
-                            onClick = actions.onOpenLogs,
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        ArrowPreference(
-                            title = stringResource(R.string.reboot),
-                            startAction = {
-                                Icon(
-                                    imageVector = Icons.Rounded.RestartAlt,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .size(22.dp),
-                                )
-                            },
-                            onClick = actions.onOpenRebootConfirm,
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                    ArrowPreference(
-                        title = stringResource(R.string.About),
-                        startAction = {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(end = 12.dp)
-                                    .size(22.dp),
-                            )
-                        },
-                        onClick = actions.onOpenAbout,
-                    )
-                }
-            }
-
-            // 系统与环境信息卡（整卡点击复制）
-            item(key = "system_info_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    SmallTitle(
-                        text = stringResource(R.string.overview),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.info_copied),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable(onClick = actions.onCopySystemInfo),
-                    )
-                }
-            }
-
-            item(key = "system_info_card") {
-                val apiVersionDisplay = when {
-                    !state.binderAlive -> stringResource(R.string.not_installed)
-                    !state.loaded -> "--"
-                    else -> state.apiVersion.toString()
-                }
-                val frameworkVersionDisplay = when {
-                    !state.binderAlive -> stringResource(R.string.not_installed)
-                    !state.loaded -> "--"
-                    else -> "${state.versionName} (${state.versionCode})"
-                }
+            // 3. 系统信息区：拆分为 2 张独立 Miuix Card（每行左侧 24.dp 图标，点击复制全部信息）
+            item(key = "info_card_framework") {
                 val dexObfuscateDisplay = when {
                     !state.binderAlive -> stringResource(R.string.not_installed)
                     !state.loaded -> "--"
@@ -287,47 +227,98 @@ internal fun HomeMiuix(
                     else -> stringResource(R.string.not_enabled)
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MiuixTheme.colorScheme.surfaceContainer)
-                        .clickable(onClick = actions.onCopySystemInfo),
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(16.dp),
+                    onClick = actions.onCopySystemInfo,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        MiuixInfoRow(stringResource(R.string.info_api_version), apiVersionDisplay)
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRow(
-                            stringResource(R.string.settings_xposed_api_call_protection),
-                            dexObfuscateDisplay,
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.Tune,
+                            title = stringResource(R.string.info_dex2oat_wrapper),
+                            content = derived.dex2oatText,
+                            dotColor = dex2oatBadgeColors(state, semantic)?.second,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRowWithDot(
-                            label = stringResource(R.string.info_dex2oat_wrapper),
-                            value = derived.dex2oatText,
-                            badgeColors = dex2oatBadgeColors(state, semantic),
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.Layers,
+                            title = stringResource(R.string.hyos_runtime),
+                            content = derived.hyosRuntimeText,
+                            dotColor = hyosBadgeColors(state, semantic)?.second,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRowWithDot(
-                            label = stringResource(R.string.hyos_runtime),
-                            value = derived.hyosRuntimeText,
-                            badgeColors = hyosBadgeColors(state, semantic),
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.Shield,
+                            title = stringResource(R.string.settings_xposed_api_call_protection),
+                            content = dexObfuscateDisplay,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRow(stringResource(R.string.info_framework_version), frameworkVersionDisplay)
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRow(stringResource(R.string.info_manager_package_name), state.managerPackageName)
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRow(stringResource(R.string.info_system_version), state.systemVersion)
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRow(stringResource(R.string.info_device), state.device)
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        MiuixInfoRow(stringResource(R.string.info_system_abi), state.systemAbi)
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.Description,
+                            title = stringResource(R.string.info_manager_package_name),
+                            content = state.managerPackageName,
+                        )
                     }
+                }
+            }
+
+            item(key = "info_card_device") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(16.dp),
+                    onClick = actions.onCopySystemInfo,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.Android,
+                            title = stringResource(R.string.info_system_version),
+                            content = state.systemVersion,
+                        )
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.PhoneAndroid,
+                            title = stringResource(R.string.info_device),
+                            content = state.device,
+                        )
+                        MiuixInfoTextRow(
+                            icon = Icons.Rounded.Memory,
+                            title = stringResource(R.string.info_system_abi),
+                            content = state.systemAbi,
+                        )
+                    }
+                }
+            }
+
+            // 4. 底部快捷入口 HomeLinks：单张 Miuix Card 包裹 2 行（日志 + 关于，6.dp 图标内距）
+            item(key = "home_links") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.Logs),
+                        startAction = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Article,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(6.dp),
+                            )
+                        },
+                        onClick = actions.onOpenLogs,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    ArrowPreference(
+                        title = stringResource(R.string.About),
+                        startAction = {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(6.dp),
+                            )
+                        },
+                        onClick = actions.onOpenAbout,
+                    )
                 }
             }
         }
@@ -362,20 +353,30 @@ private fun MiuixStatusHeroCard(
     partialActivated: Boolean,
     onClick: () -> Unit,
 ) {
-    val semantic = LocalSemanticColors.current
+    val isDark = LocalSemanticColors.current.isDark
     val active = state.binderAlive && !partialActivated
 
     val bgColor = when {
-        !state.binderAlive -> semantic.errorCardBg
+        !state.binderAlive -> if (isDark) Color(0xFF310808) else Color(0xFFF8E2E2)
         !state.loaded -> MiuixTheme.colorScheme.surfaceContainer
-        partialActivated -> semantic.noticeCardBg
-        else -> semantic.successCardBg
+        partialActivated -> if (isDark) Color(0xFF3E2F1B) else Color(0xFFFFF0DB)
+        else -> if (isDark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
     }
-    val contentColor = when {
-        !state.binderAlive -> semantic.errorCardContent
+    val textColor = when {
+        !state.binderAlive -> Color(0xFFF72727)
         !state.loaded -> MiuixTheme.colorScheme.onSurfaceContainer
-        partialActivated -> semantic.noticeCardContent
-        else -> semantic.successCardContent
+        partialActivated -> if (isDark) Color(0xFFF5A623) else Color(0xFF663C00)
+        else -> if (isDark) Color(0xFFDFFAE4) else Color(0xFF146C38)
+    }
+    val watermarkTint = when {
+        !state.binderAlive -> Color(0xFFF72727)
+        partialActivated -> if (isDark) Color(0xFFF5A623) else Color(0xFF663C00)
+        else -> Color(0xFF36D167)
+    }
+    val watermarkIcon = when {
+        !state.binderAlive -> Icons.Rounded.RemoveCircleOutline
+        partialActivated -> Icons.Rounded.ErrorOutline
+        else -> Icons.Rounded.CheckCircleOutline
     }
     val title = when {
         !state.binderAlive && state.peerMismatch -> stringResource(R.string.version_mismatch)
@@ -391,82 +392,77 @@ private fun MiuixStatusHeroCard(
         else -> "${state.versionName} (${state.versionCode})"
     }
 
-    Box(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 112.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(20.dp),
+            .height(110.dp),
+        cornerRadius = 16.dp,
+        colors = CardDefaults.defaultColors(
+            color = bgColor,
+            contentColor = textColor,
+        ),
+        onClick = onClick,
     ) {
-        // 右下角状态水印图标（对齐 HyperOS Miuix）
-        if (state.loaded || !state.binderAlive) {
-            if (active && state.loaded) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 右下角大号半透明水印图标（对齐官方 size(120.dp) + offset(27.dp, 31.dp)）
+            if (state.loaded || !state.binderAlive) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_miuix_status_success),
+                    imageVector = watermarkIcon,
                     contentDescription = null,
-                    tint = contentColor.copy(alpha = 0.22f),
+                    tint = watermarkTint.copy(alpha = 0.2f),
                     modifier = Modifier
-                        .size(72.dp)
-                        .align(Alignment.BottomEnd),
-                )
-            } else {
-                Icon(
-                    imageVector = if (partialActivated) Icons.Rounded.WarningAmber else Icons.Rounded.ErrorOutline,
-                    contentDescription = null,
-                    tint = contentColor.copy(alpha = 0.22f),
-                    modifier = Modifier
-                        .size(72.dp)
-                        .align(Alignment.BottomEnd),
+                        .size(120.dp)
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 27.dp, y = 31.dp),
                 )
             }
-        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 56.dp),
-        ) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold),
-                color = contentColor,
-            )
-            if (subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 10.dp),
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MiuixTheme.textStyles.body2,
-                    color = contentColor.copy(alpha = 0.88f),
+                    text = title,
+                    style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold),
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-
-            if (state.binderAlive) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val apiLabel = if (state.loaded && state.apiVersion > 0) "API ${state.apiVersion}" else "API --"
-                    StatusBadge(
-                        text = apiLabel,
-                        containerColor = contentColor.copy(alpha = 0.14f),
-                        contentColor = contentColor,
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = subtitle,
+                        style = MiuixTheme.textStyles.body2,
+                        color = textColor.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (state.loaded) {
+                }
+
+                if (state.binderAlive) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val apiLabel = if (state.loaded && state.apiVersion > 0) {
+                            "API ${state.apiVersion}"
+                        } else {
+                            "API --"
+                        }
                         StatusBadge(
-                            text = "${state.enabledModulesCount}/${state.installedModulesCount}",
-                            containerColor = contentColor.copy(alpha = 0.14f),
-                            contentColor = contentColor,
+                            text = apiLabel,
+                            containerColor = (if (active) watermarkTint else textColor).copy(alpha = 0.16f),
+                            contentColor = textColor,
                         )
-                    }
-                    if (state.systemAbi.isNotBlank()) {
-                        StatusBadge(
-                            text = state.systemAbi,
-                            containerColor = contentColor.copy(alpha = 0.14f),
-                            contentColor = contentColor,
-                        )
+                        if (state.loaded) {
+                            StatusBadge(
+                                text = "${state.enabledModulesCount}/${state.installedModulesCount}",
+                                containerColor = (if (active) watermarkTint else textColor).copy(alpha = 0.16f),
+                                contentColor = textColor,
+                            )
+                        }
                     }
                 }
             }
@@ -483,107 +479,112 @@ private fun MiuixNoticeActionCard(
     icon: ImageVector,
     onClick: (() -> Unit)? = null,
 ) {
-    val clickableModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
-    } else {
-        Modifier
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
-            .then(clickableModifier)
-            .padding(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(contentColor.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(20.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(contentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
+                    color = contentColor,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = summary,
+                    style = MiuixTheme.textStyles.body2,
+                    color = contentColor.copy(alpha = 0.9f),
+                )
+            }
         }
+    }
+
+    if (onClick != null) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 16.dp,
+            insideMargin = PaddingValues(16.dp),
+            colors = CardDefaults.defaultColors(
+                color = containerColor,
+                contentColor = contentColor,
+            ),
+            onClick = onClick,
+        ) {
+            content()
+        }
+    } else {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 16.dp,
+            insideMargin = PaddingValues(16.dp),
+            colors = CardDefaults.defaultColors(
+                color = containerColor,
+                contentColor = contentColor,
+            ),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MiuixInfoTextRow(
+    icon: ImageVector,
+    title: String,
+    content: String,
+    dotColor: Color? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(24.dp),
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
-                color = contentColor,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = summary,
-                style = MiuixTheme.textStyles.body2,
-                color = contentColor.copy(alpha = 0.9f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiuixInfoRow(label: String, value: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-            color = MiuixTheme.colorScheme.onSurfaceContainer,
-        )
-    }
-}
-
-@Composable
-private fun MiuixInfoRowWithDot(
-    label: String,
-    value: String,
-    badgeColors: Pair<Color, Color>?,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.Medium),
+                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = value,
-                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                text = content,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (badgeColors != null) {
+        if (dotColor != null) {
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(badgeColors.second),
+                    .background(dotColor),
             )
         }
     }
