@@ -17,10 +17,12 @@
 
 package org.lsposed.manager.ui.compose.components
 
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.os.Build
 import android.util.LruCache
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -137,6 +139,20 @@ fun rememberAppSnackbarController(
             materialHostState = materialHostState,
             isMaterialProvider = { isMaterial },
         )
+    }
+}
+
+/**
+ * 返回本地化的 Miuix `PullToRefresh` 四态提示文案（下拉/松开/刷新中/刷新成功）。
+ */
+@Composable
+fun rememberMiuixRefreshTexts(): List<String> {
+    val pull = stringResource(R.string.pull_to_refresh_pull)
+    val release = stringResource(R.string.pull_to_refresh_release)
+    val refreshing = stringResource(R.string.pull_to_refresh_refreshing)
+    val complete = stringResource(R.string.pull_to_refresh_complete)
+    return remember(pull, release, refreshing, complete) {
+        listOf(pull, release, refreshing, complete)
     }
 }
 
@@ -273,7 +289,14 @@ fun LSPosedSmallTopAppBar(
     }
 }
 
-private val appIconCache = LruCache<String, ImageBitmap>(120)
+private val appIconCache = LruCache<String, ImageBitmap>(256)
+private val appIconLoaders = ConcurrentHashMap<Int, AppIconLoader>()
+
+private fun getAppIconLoader(context: Context, iconSizePx: Int): AppIconLoader {
+    return appIconLoaders.computeIfAbsent(iconSizePx) {
+        AppIconLoader(it, false, context.applicationContext)
+    }
+}
 
 private fun packageVersionKey(packageInfo: PackageInfo?): Long {
     if (packageInfo == null) return 0L
@@ -312,7 +335,7 @@ fun AppIconImage(
                         uid %= App.PER_USER_RANGE
                     }
                 } ?: context.packageManager.getApplicationInfo(packageName, 0)
-                val loader = AppIconLoader(iconSizePx, false, context)
+                val loader = getAppIconLoader(context, iconSizePx)
                 val image = loader.loadIcon(appInfo).asImageBitmap()
                 appIconCache.put(cacheKey, image)
                 image

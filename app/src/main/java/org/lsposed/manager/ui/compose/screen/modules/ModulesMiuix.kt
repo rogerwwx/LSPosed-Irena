@@ -78,6 +78,7 @@ import org.lsposed.manager.ui.compose.components.LSPosedConfirmDialog
 import org.lsposed.manager.ui.compose.components.LSPosedTopAppBar
 import org.lsposed.manager.ui.compose.components.MiuixSearchField
 import org.lsposed.manager.ui.compose.components.StatusBadge
+import org.lsposed.manager.ui.compose.components.rememberMiuixRefreshTexts
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -362,6 +363,7 @@ internal fun ModulesMiuix(
             isRefreshing = state.isRefreshing || !state.snapshot.isLoaded,
             onRefresh = callbacks.onRefresh,
             topAppBarScrollBehavior = scrollBehavior,
+            refreshTexts = rememberMiuixRefreshTexts(),
             modifier = Modifier.weight(1f),
         ) {
             LazyColumn(

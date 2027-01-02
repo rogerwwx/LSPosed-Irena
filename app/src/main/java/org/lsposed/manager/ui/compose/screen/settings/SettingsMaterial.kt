@@ -20,6 +20,7 @@ package org.lsposed.manager.ui.compose.screen.settings
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
+import org.lsposed.manager.ui.compose.components.CombinedScaffoldPaddingValues
 import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
 import org.lsposed.manager.ui.compose.components.MaterialArrowItem
@@ -66,6 +68,7 @@ internal fun SettingsMaterial(
 
     ExpressiveScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             ExpressiveLargeTopAppBar(
                 title = stringResource(R.string.nav_settings),
@@ -76,9 +79,11 @@ internal fun SettingsMaterial(
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 4.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+            contentPadding = CombinedScaffoldPaddingValues(
+                scaffoldPadding = innerPadding,
+                extraTop = 4.dp,
+                bottomPadding = contentPadding,
+                extraBottom = 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

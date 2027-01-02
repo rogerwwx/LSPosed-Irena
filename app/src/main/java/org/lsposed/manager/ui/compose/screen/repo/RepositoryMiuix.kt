@@ -69,6 +69,7 @@ import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
 import org.lsposed.manager.ui.compose.components.LSPosedTopAppBar
 import org.lsposed.manager.ui.compose.components.MiuixSearchField
 import org.lsposed.manager.ui.compose.components.StatusBadge
+import org.lsposed.manager.ui.compose.components.rememberMiuixRefreshTexts
 import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
@@ -245,6 +246,7 @@ internal fun RepositoryMiuix(
                 pullToRefreshState = pullToRefreshState,
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
                 topAppBarScrollBehavior = scrollBehavior,
+                refreshTexts = rememberMiuixRefreshTexts(),
                 modifier = backdropModifier,
             ) {
                 val showInitialLoading = state.allItems.isEmpty() && (!state.repoLoaded || state.isRefreshing)

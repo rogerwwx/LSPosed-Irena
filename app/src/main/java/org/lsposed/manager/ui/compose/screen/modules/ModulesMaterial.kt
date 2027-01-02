@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -90,6 +92,9 @@ import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.ExpressiveTabRow
 import org.lsposed.manager.ui.compose.components.TonalCard
+import org.lsposed.manager.ui.compose.components.TopOnlyPaddingValues
+import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
+import org.lsposed.manager.ui.compose.components.scrolledTopBarBackground
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
 /**
@@ -220,14 +225,25 @@ internal fun ModulesMaterial(
     val showUserTabs = state.showUserTabs
     val activeUser = state.activeUser
     val sortFieldLabels = state.texts.sortFieldLabels
+    val baseSurface = expressiveSurfaceColor()
+    val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
 
     ExpressiveScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = baseSurface,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scrolledTopBarBackground(scrollBehavior, baseSurface, scrolledSurface),
+            ) {
                 ExpressiveLargeTopAppBar(
                     title = stringResource(R.string.Modules),
                     subtitle = state.texts.subtitle,
                     scrollBehavior = scrollBehavior,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     actions = {
                         IconButton(onClick = callbacks.onToggleSearch) {
                             Icon(
@@ -368,13 +384,11 @@ internal fun ModulesMaterial(
             onRefresh = callbacks.onRefresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(TopOnlyPaddingValues(innerPadding)),
         ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -384,7 +398,7 @@ internal fun ModulesMaterial(
                 verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 if (state.snapshot.isLoaded && state.displayModules.isEmpty()) {
-                    item(key = "empty") {
+                    item(key = "empty", contentType = "empty") {
                         // list_empty 已自带官方 "¯\\_(ツ)_/¯" 颜文字与空空如也文案
                         Box(
                             modifier = Modifier
@@ -404,6 +418,7 @@ internal fun ModulesMaterial(
                     items(
                         items = state.displayModules,
                         key = { "${it.module.packageName}!${it.module.userId}" },
+                        contentType = { "module_card" },
                     ) { item ->
                         ModuleCardMaterial(
                             item = item,
@@ -491,6 +506,7 @@ internal fun ModulesMaterial(
                         items(
                             items = state.pickableModulesForActiveUser,
                             key = { "${it.module.packageName}!${it.module.userId}" },
+                            contentType = { "pickable_module" },
                         ) { candidate ->
                             Surface(
                                 onClick = { callbacks.onPickModuleForActiveUser(candidate) },

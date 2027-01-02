@@ -29,6 +29,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Comparator
 
+@Immutable
 internal data class ScopeAppItem(
     val packageInfo: PackageInfo,
     val applicationInfo: ApplicationInfo,
@@ -80,6 +82,7 @@ internal enum class ScopeSection {
     Other,
 }
 
+@Immutable
 internal data class ScopeUiState(
     val isLoaded: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -90,6 +93,7 @@ internal data class ScopeUiState(
     val moduleEnabled: Boolean = false,
 )
 
+@Immutable
 internal data class ModuleDetailTextBundle(
     val topTitle: String,
     val topSubtitle: String,
@@ -105,6 +109,7 @@ internal data class ModuleDetailTextBundle(
     val sortFieldLabels: List<String>,
 )
 
+@Immutable
 internal data class ModuleDetailUiState(
     val packageName: String,
     val awaitingModule: Boolean,

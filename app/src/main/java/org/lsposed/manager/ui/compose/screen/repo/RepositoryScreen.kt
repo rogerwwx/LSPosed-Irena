@@ -70,6 +70,7 @@ internal enum class RepoChannel(val index: Int) {
     Snapshot(2),
 }
 
+@Immutable
 internal data class RepoModuleUiItem(
     val module: OnlineModule,
     val packageName: String,

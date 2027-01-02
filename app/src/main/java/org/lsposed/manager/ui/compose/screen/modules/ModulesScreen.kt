@@ -28,6 +28,7 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +73,7 @@ internal fun localizedText(zh: String, en: String): String {
     return if (isZhConfiguration(lang)) zh else en
 }
 
+@Immutable
 internal data class ModuleListItem(
     val module: ModuleUtil.InstalledModule,
     val appName: String,
@@ -83,6 +85,7 @@ internal data class ModuleListItem(
     val hasOnlineRepo: Boolean,
 )
 
+@Immutable
 internal data class ModulesSnapshotUi(
     val isLoaded: Boolean = false,
     val enabledCount: Int = -1,
@@ -97,17 +100,20 @@ internal sealed interface CompileUiState {
     data class Failed(val detail: String?) : CompileUiState
 }
 
+@Immutable
 internal data class CompileDialogTarget(
     val packageName: String,
     val appName: String,
 )
 
+@Immutable
 internal data class InstallToUserTarget(
     val module: ModuleUtil.InstalledModule,
     val appName: String,
     val user: UserInfo,
 )
 
+@Immutable
 internal data class ModulesTextBundle(
     val subtitle: String,
     val disableAllLabel: String,
@@ -117,6 +123,7 @@ internal data class ModulesTextBundle(
     val sortFieldLabels: List<String>,
 )
 
+@Immutable
 internal data class ModulesUiState(
     val snapshot: ModulesSnapshotUi,
     val isRefreshing: Boolean,

@@ -26,8 +26,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -92,8 +96,11 @@ import org.lsposed.manager.ui.compose.components.ExpressiveSectionTitle
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.ExpressiveTabRow
 import org.lsposed.manager.ui.compose.components.TonalCard
+import org.lsposed.manager.ui.compose.components.TopOnlyPaddingValues
 import org.lsposed.manager.ui.compose.components.expressiveCardColor
+import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
 import org.lsposed.manager.ui.compose.components.rememberSegmentedShape
+import org.lsposed.manager.ui.compose.components.scrolledTopBarBackground
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
 /**
@@ -117,16 +124,26 @@ internal fun ModuleDetailMaterial(
     val scopeState = state.scopeState
     val texts = state.texts
     val showTabs = state.availableUsers.size > 1
+    val baseSurface = expressiveSurfaceColor()
+    val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
 
     ExpressiveScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = baseSurface,
         snackbarHost = { SnackbarHost(snackbarController.materialHostState) },
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scrolledTopBarBackground(scrollBehavior, baseSurface, scrolledSurface),
+            ) {
                 ExpressiveLargeTopAppBar(
                     title = texts.topTitle,
                     subtitle = texts.topSubtitle,
                     onBack = callbacks.onBack,
                     scrollBehavior = scrollBehavior,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     actions = {
                         if (mod != null) {
                             // 官方动作顺序：PlayArrow -> Search -> Sort -> MoreVert
@@ -355,34 +372,34 @@ internal fun ModuleDetailMaterial(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(TopOnlyPaddingValues(innerPadding))
+                    .navigationBarsPadding(),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             PullToRefreshBox(
                 isRefreshing = scopeState.isRefreshing || !scopeState.isLoaded,
                 onRefresh = callbacks.onRefresh,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()),
+                    .padding(TopOnlyPaddingValues(innerPadding)),
             ) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
                         top = 8.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                        bottom = navBarBottom + 24.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     // 官方主开关条：16.dp 圆角 TonalCard + Icons.Filled.Extension + 启用模块 + Switch
-                    item(key = "module_switch") {
+                    item(key = "module_switch", contentType = "module_switch") {
                         val switchContainerColor = if (scopeState.moduleEnabled) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
@@ -428,7 +445,7 @@ internal fun ModuleDetailMaterial(
                     }
 
                     // 紧凑模块元数据卡片
-                    item(key = "module_header") {
+                    item(key = "module_header", contentType = "module_header") {
                         TonalCard(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
@@ -494,7 +511,7 @@ internal fun ModuleDetailMaterial(
                     }
 
                     if (scopeState.isLoaded && state.groupedApps.isEmpty()) {
-                        item(key = "empty") {
+                        item(key = "empty", contentType = "empty") {
                             ExpressiveEmptyState(
                                 icon = Icons.Filled.Android,
                                 title = stringResource(R.string.list_empty),
@@ -502,7 +519,7 @@ internal fun ModuleDetailMaterial(
                         }
                     } else {
                         state.groupedApps.forEach { (section, sectionItems) ->
-                            item(key = "header_${section.name}") {
+                            item(key = "header_${section.name}", contentType = "section_header") {
                                 val title = when (section) {
                                     ScopeSection.Checked -> String.format(texts.sectionCheckedTitle, sectionItems.size)
                                     ScopeSection.Recommended -> String.format(texts.sectionRecommendedTitle, sectionItems.size)
@@ -516,6 +533,7 @@ internal fun ModuleDetailMaterial(
                             itemsIndexed(
                                 items = sectionItems,
                                 key = { _, it -> "${it.packageName}!${it.application.userId}" },
+                                contentType = { _, _ -> "scope_app" },
                             ) { index, item ->
                                 ScopeAppRowMaterial(
                                     item = item,

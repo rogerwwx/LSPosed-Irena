@@ -24,7 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
+import org.lsposed.manager.ui.compose.components.CombinedScaffoldPaddingValues
 import org.lsposed.manager.ui.compose.components.ExpressiveConfirmDialog
 import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
@@ -113,9 +113,10 @@ internal fun ThemeSettingsMaterial(
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+            contentPadding = CombinedScaffoldPaddingValues(
+                scaffoldPadding = innerPadding,
+                extraTop = 8.dp,
+                extraBottom = 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

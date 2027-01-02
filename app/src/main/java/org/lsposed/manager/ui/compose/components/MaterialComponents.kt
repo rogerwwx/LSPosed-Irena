@@ -18,7 +18,6 @@
 package org.lsposed.manager.ui.compose.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -34,6 +33,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -63,11 +63,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -77,6 +77,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,11 +88,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -101,6 +105,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
@@ -132,6 +137,57 @@ fun expressiveCardColor(): Color {
 }
 
 /**
+ * 在绘制阶段根据 [TopAppBarScrollBehavior.state] 过渡背景色，彻底避免在组合阶段读取
+ * `overlappedFraction` 导致的滚动逐帧整页重组。
+ */
+fun Modifier.scrolledTopBarBackground(
+    scrollBehavior: TopAppBarScrollBehavior,
+    containerColor: Color,
+    scrolledContainerColor: Color,
+): Modifier = this.drawBehind {
+    val fraction = scrollBehavior.state.overlappedFraction.coerceIn(0f, 1f)
+    drawRect(lerp(containerColor, scrolledContainerColor, fraction))
+}
+
+/**
+ * 延迟到布局阶段才读取 `Scaffold` 动态顶部内边距，避免顶栏折叠时触发内容 lambda 逐帧重组。
+ */
+@Immutable
+data class TopOnlyPaddingValues(
+    val inner: PaddingValues,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateTopPadding(): Dp = inner.calculateTopPadding()
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateBottomPadding(): Dp = 0.dp
+}
+
+/**
+ * 将 `Scaffold` 动态顶部内边距与外部底边距/水平边距合并为延迟读取的 [PaddingValues]，
+ * 使 `LazyColumn` 在顶栏折叠动画期间保持零重组。
+ */
+@Immutable
+data class CombinedScaffoldPaddingValues(
+    val scaffoldPadding: PaddingValues,
+    val extraTop: Dp = 0.dp,
+    val bottomPadding: PaddingValues? = null,
+    val extraBottom: Dp = 0.dp,
+    val horizontal: Dp = 0.dp,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+        scaffoldPadding.calculateLeftPadding(layoutDirection) + horizontal
+
+    override fun calculateTopPadding(): Dp =
+        scaffoldPadding.calculateTopPadding() + extraTop
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+        scaffoldPadding.calculateRightPadding(layoutDirection) + horizontal
+
+    override fun calculateBottomPadding(): Dp =
+        (bottomPadding?.calculateBottomPadding() ?: scaffoldPadding.calculateBottomPadding()) + extraBottom
+}
+
+/**
  * M3 Expressive 根布局容器，默认使用层次清晰的表面色。
  */
 @Composable
@@ -142,6 +198,7 @@ fun ExpressiveScaffold(
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     containerColor: Color = expressiveSurfaceColor(),
+    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -151,6 +208,7 @@ fun ExpressiveScaffold(
         snackbarHost = snackbarHost,
         floatingActionButton = floatingActionButton,
         containerColor = containerColor,
+        contentWindowInsets = contentWindowInsets,
         content = content,
     )
 }
@@ -308,6 +366,21 @@ private val SegmentedOuterRadius = 16.dp
 private val SegmentedInnerRadius = 5.dp
 private const val DisabledContentAlpha = 0.38f
 
+private val SegmentedSingleShape = RoundedCornerShape(SegmentedOuterRadius)
+private val SegmentedFirstShape = RoundedCornerShape(
+    topStart = SegmentedOuterRadius,
+    topEnd = SegmentedOuterRadius,
+    bottomEnd = SegmentedInnerRadius,
+    bottomStart = SegmentedInnerRadius,
+)
+private val SegmentedMiddleShape = RoundedCornerShape(SegmentedInnerRadius)
+private val SegmentedLastShape = RoundedCornerShape(
+    topStart = SegmentedInnerRadius,
+    topEnd = SegmentedInnerRadius,
+    bottomEnd = SegmentedOuterRadius,
+    bottomStart = SegmentedOuterRadius,
+)
+
 /**
  * M3 Expressive 圆角 `16.dp` 容器卡片（不可点击重载，对齐官方 `TonalCard.kt`）。
  */
@@ -377,27 +450,15 @@ fun TonalCard(
 }
 
 /**
- * 计算与官方 `SegmentedList.kt` 一致的动态分段圆角（外圆角 `16.dp`、内圆角 `5.dp`）。
+ * 返回与官方 `SegmentedList.kt` 一致的分段圆角单例（外圆角 `16.dp`、内圆角 `5.dp`）。
+ * 使用静态单例避免在 `LazyColumn` 列表项中启动逐行弹簧动画导致滚动掉帧。
  */
 @Composable
-fun rememberSegmentedShape(index: Int, count: Int): RoundedCornerShape {
-    val cornerSpec = remember { spring<Dp>(dampingRatio = 0.77f, stiffness = 800f) }
-    val topRadius by animateDpAsState(
-        targetValue = if (index <= 0) SegmentedOuterRadius else SegmentedInnerRadius,
-        animationSpec = cornerSpec,
-        label = "segmentedTopRadius",
-    )
-    val bottomRadius by animateDpAsState(
-        targetValue = if (index >= count - 1) SegmentedOuterRadius else SegmentedInnerRadius,
-        animationSpec = cornerSpec,
-        label = "segmentedBottomRadius",
-    )
-    return RoundedCornerShape(
-        topStart = topRadius,
-        topEnd = topRadius,
-        bottomEnd = bottomRadius,
-        bottomStart = bottomRadius,
-    )
+fun rememberSegmentedShape(index: Int, count: Int): RoundedCornerShape = when {
+    count <= 1 -> SegmentedSingleShape
+    index <= 0 -> SegmentedFirstShape
+    index >= count - 1 -> SegmentedLastShape
+    else -> SegmentedMiddleShape
 }
 
 /**
@@ -509,40 +570,46 @@ fun SegmentedListItemRow(
         color = resolvedContainerColor,
         contentColor = resolvedContentColor,
     ) {
-        ListItem(
-            enabled = enabled,
-            leadingContent = leadingContent,
-            trailingContent = trailingContent,
-            supportingContent = if (!summary.isNullOrBlank()) {
-                {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (leadingContent != null) {
+                CompositionLocalProvider(LocalContentColor provides resolvedIconColor) {
+                    Box(contentAlignment = Alignment.Center) {
+                        leadingContent()
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = resolvedContentColor,
+                )
+                if (!summary.isNullOrBlank()) {
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodyMedium,
                         color = resolvedSupportingColor,
                     )
                 }
-            } else {
-                null
-            },
-            colors = ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = resolvedContentColor,
-                leadingContentColor = resolvedIconColor,
-                trailingContentColor = resolvedIconColor,
-                supportingContentColor = resolvedSupportingColor,
-                disabledContainerColor = Color.Transparent,
-                disabledContentColor = resolvedContentColor,
-                disabledLeadingContentColor = resolvedIconColor,
-                disabledTrailingContentColor = resolvedIconColor,
-                disabledSupportingContentColor = resolvedSupportingColor,
-            ),
-            content = {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            },
-        )
+            }
+            if (trailingContent != null) {
+                CompositionLocalProvider(LocalContentColor provides resolvedIconColor) {
+                    Box(contentAlignment = Alignment.Center) {
+                        trailingContent()
+                    }
+                }
+            }
+        }
     }
 }
 

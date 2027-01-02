@@ -64,6 +64,7 @@ import org.lsposed.manager.ui.compose.components.EmptyStateView
 import org.lsposed.manager.ui.compose.components.LSPosedSmallTopAppBar
 import org.lsposed.manager.ui.compose.components.MiuixSearchField
 import org.lsposed.manager.ui.compose.components.StatusBadge
+import org.lsposed.manager.ui.compose.components.rememberMiuixRefreshTexts
 import org.lsposed.manager.ui.compose.components.rememberSafeBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppBackdrop
 import org.lsposed.manager.ui.compose.theme.LocalAppThemeState
@@ -233,6 +234,7 @@ internal fun InlineHookAppsMiuix(
                 onRefresh = callbacks.onRefresh,
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
                 topAppBarScrollBehavior = scrollBehavior,
+                refreshTexts = rememberMiuixRefreshTexts(),
                 modifier = contentModifier,
             ) {
                 LazyColumn(

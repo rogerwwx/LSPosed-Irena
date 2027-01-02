@@ -24,6 +24,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +51,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+@Immutable
 internal data class InlineHookAppEntry(
     val info: PackageInfo,
     val label: String,
@@ -57,6 +59,7 @@ internal data class InlineHookAppEntry(
     val isSystem: Boolean,
 )
 
+@Immutable
 internal data class InlineHookTextBundle(
     val uninstalledBadgeLabel: String,
     val systemBadgeLabel: String,
@@ -64,6 +67,7 @@ internal data class InlineHookTextBundle(
     val sortFieldLabels: List<String>,
 )
 
+@Immutable
 internal data class InlineHookUiState(
     val loaded: Boolean,
     val loading: Boolean,

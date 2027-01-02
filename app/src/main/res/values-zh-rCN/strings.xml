@@ -333,4 +333,10 @@
     <string name="logs_level_all">全部</string>
     <string name="logs_copy_hint">长按条目可复制原始日志</string>
     <string name="copied_to_clipboard">已复制到剪贴板</string>
+
+    <!-- 下拉刷新 -->
+    <string name="pull_to_refresh_pull">下拉刷新</string>
+    <string name="pull_to_refresh_release">松开刷新</string>
+    <string name="pull_to_refresh_refreshing">正在刷新…</string>
+    <string name="pull_to_refresh_complete">刷新成功</string>
 </resources>

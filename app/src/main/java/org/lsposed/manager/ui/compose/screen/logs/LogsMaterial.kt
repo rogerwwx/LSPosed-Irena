@@ -28,9 +28,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -98,7 +101,9 @@ import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
 import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveTabRow
+import org.lsposed.manager.ui.compose.components.TopOnlyPaddingValues
 import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
+import org.lsposed.manager.ui.compose.components.scrolledTopBarBackground
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
 private val MaterialLogInfoColor = Color(0xFF81C784)
@@ -122,29 +127,26 @@ internal fun LogsMaterial(
 
     val baseSurface = expressiveSurfaceColor()
     val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
-    val headerBg = lerp(
-        baseSurface,
-        scrolledSurface,
-        scrollBehavior.state.overlappedFraction.coerceIn(0f, 1f),
-    )
 
     ExpressiveScaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = baseSurface,
         snackbarHost = { SnackbarHost(state.snackbarController.materialHostState) },
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(headerBg),
+                    .scrolledTopBarBackground(scrollBehavior, baseSurface, scrolledSurface),
             ) {
                 ExpressiveLargeTopAppBar(
                     title = stringResource(R.string.Logs),
                     subtitle = state.subtitle,
                     onBack = actions.onBack,
                     scrollBehavior = scrollBehavior,
-                    containerColor = baseSurface,
-                    scrolledContainerColor = scrolledSurface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     actions = {
                         IconButton(onClick = actions.onToggleSearch) {
                             Icon(
@@ -284,19 +286,20 @@ internal fun LogsMaterial(
             }
         },
     ) { innerPadding ->
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = actions.onReload,
             state = pullToRefreshState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(TopOnlyPaddingValues(innerPadding)),
         ) {
             if (!state.hasLoadedOnce) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = innerPadding.calculateBottomPadding()),
+                        .navigationBarsPadding(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -314,16 +317,14 @@ internal fun LogsMaterial(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     LazyColumn(
                         state = state.listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = 4.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                            bottom = navBarBottom + 24.dp,
                         ),
                     ) {
                         if (state.levelFilter != LogLevelFilter.All) {
-                            item(key = "active_filter") {
+                            item(key = "active_filter", contentType = "active_filter") {
                                 Surface(
                                     onClick = { actions.onSelectLevelFilter(LogLevelFilter.All) },
                                     shape = RoundedCornerShape(50),
@@ -354,7 +355,7 @@ internal fun LogsMaterial(
                         }
 
                         if (state.verbose && !state.loadedLogs.verboseEnabled) {
-                            item(key = "verbose_notice") {
+                            item(key = "verbose_notice", contentType = "verbose_notice") {
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -386,7 +387,7 @@ internal fun LogsMaterial(
                         }
 
                         if (state.loadedLogs.truncated) {
-                            item(key = "truncated_notice") {
+                            item(key = "truncated_notice", contentType = "truncated_notice") {
                                 Text(
                                     text = "… showing latest $MAX_LOG_LINES lines",
                                     style = MaterialTheme.typography.labelSmall,
@@ -397,7 +398,7 @@ internal fun LogsMaterial(
                         }
 
                         if (state.totalItemCount == 0) {
-                            item(key = "empty") {
+                            item(key = "empty", contentType = "empty") {
                                 ExpressiveEmptyState(
                                     icon = Icons.Rounded.Article,
                                     title = stringResource(R.string.list_empty),
@@ -405,7 +406,7 @@ internal fun LogsMaterial(
                                 )
                             }
                         } else if (state.parsedView) {
-                            item(key = "copy_hint") {
+                            item(key = "copy_hint", contentType = "copy_hint") {
                                 Text(
                                     text = stringResource(R.string.logs_copy_hint),
                                     style = MaterialTheme.typography.labelSmall,
@@ -416,6 +417,7 @@ internal fun LogsMaterial(
                             itemsIndexed(
                                 items = state.filteredEntries,
                                 key = { _, entry -> entry.id },
+                                contentType = { _, entry -> if (entry.isParsedHeader) "log_parsed" else "log_raw" },
                             ) { index, entry ->
                                 if (entry.isParsedHeader) {
                                     val isExpanded = state.expandedEntries[entry.id] == true
@@ -444,6 +446,7 @@ internal fun LogsMaterial(
                             itemsIndexed(
                                 items = state.filteredRawLines,
                                 key = { idx, _ -> "raw_$idx" },
+                                contentType = { _, _ -> "log_raw" },
                             ) { idx, line ->
                                 RawLogLineItemMaterial(
                                     itemKey = "raw_$idx",

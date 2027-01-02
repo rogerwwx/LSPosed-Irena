@@ -17,7 +17,6 @@
 
 package org.lsposed.manager.ui.compose.screen.repo
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,13 +64,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.lsposed.manager.R
+import org.lsposed.manager.ui.compose.components.CombinedScaffoldPaddingValues
 import org.lsposed.manager.ui.compose.components.ExpressiveEmptyState
 import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
@@ -79,7 +78,9 @@ import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveSmallTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.TonalCard
+import org.lsposed.manager.ui.compose.components.TopOnlyPaddingValues
 import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
+import org.lsposed.manager.ui.compose.components.scrolledTopBarBackground
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
 @Composable
@@ -99,11 +100,6 @@ internal fun RepositoryMaterial(
 
     val baseSurface = expressiveSurfaceColor()
     val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
-    val headerBg = lerp(
-        baseSurface,
-        scrolledSurface,
-        scrollBehavior.state.overlappedFraction.coerceIn(0f, 1f),
-    )
 
     val topBarActions: @Composable RowScope.() -> Unit = {
         IconButton(onClick = actions.onToggleSearch) {
@@ -154,11 +150,19 @@ internal fun RepositoryMaterial(
     }
 
     val scaffoldContent: @Composable (PaddingValues) -> Unit = { innerPadding ->
-        val bottomSpace = if (state.standalone) {
-            innerPadding.calculateBottomPadding() + 16.dp
-        } else {
-            state.contentPadding.calculateBottomPadding() + 16.dp
-        }
+        val bottomPaddingSource = if (state.standalone) innerPadding else state.contentPadding
+        val loadingBottomPadding = CombinedScaffoldPaddingValues(
+            scaffoldPadding = PaddingValues(0.dp),
+            bottomPadding = bottomPaddingSource,
+            extraBottom = 16.dp,
+        )
+        val listContentPadding = CombinedScaffoldPaddingValues(
+            scaffoldPadding = PaddingValues(0.dp),
+            extraTop = 8.dp,
+            bottomPadding = bottomPaddingSource,
+            extraBottom = 16.dp,
+            horizontal = 16.dp,
+        )
 
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -166,7 +170,7 @@ internal fun RepositoryMaterial(
             state = pullToRefreshState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(TopOnlyPaddingValues(innerPadding)),
         ) {
             val showInitialLoading = state.allItems.isEmpty() && (!state.repoLoaded || state.isRefreshing)
             when {
@@ -174,7 +178,7 @@ internal fun RepositoryMaterial(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = bottomSpace),
+                            .padding(loadingBottomPadding),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -192,17 +196,10 @@ internal fun RepositoryMaterial(
                 state.filteredItems.isEmpty() -> {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            top = 8.dp,
-                            bottom = bottomSpace,
-                            start = 16.dp,
-                            end = 16.dp,
-                        ),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listContentPadding,
                     ) {
-                        item {
+                        item(contentType = "empty") {
                             ExpressiveEmptyState(
                                 icon = Icons.Rounded.CloudDownload,
                                 title = stringResource(R.string.list_empty),
@@ -214,20 +211,14 @@ internal fun RepositoryMaterial(
                 else -> {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            top = 8.dp,
-                            bottom = bottomSpace,
-                            start = 16.dp,
-                            end = 16.dp,
-                        ),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listContentPadding,
                         verticalArrangement = Arrangement.spacedBy(13.dp),
                     ) {
                         items(
                             items = state.filteredItems,
                             key = { it.packageName },
+                            contentType = { "repo_module" },
                         ) { item ->
                             RepoModuleCardMaterial(
                                 item = item,
@@ -249,7 +240,11 @@ internal fun RepositoryMaterial(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(headerBg),
+                .scrolledTopBarBackground(
+                    scrollBehavior = scrollBehavior,
+                    containerColor = baseSurface,
+                    scrolledContainerColor = scrolledSurface,
+                ),
         ) {
             if (state.standalone) {
                 ExpressiveSmallTopAppBar(
@@ -258,8 +253,8 @@ internal fun RepositoryMaterial(
                     onBack = actions.onBack,
                     actions = topBarActions,
                     scrollBehavior = scrollBehavior,
-                    containerColor = baseSurface,
-                    scrolledContainerColor = scrolledSurface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 )
             } else {
                 ExpressiveLargeTopAppBar(
@@ -267,8 +262,8 @@ internal fun RepositoryMaterial(
                     subtitle = state.subtitle,
                     actions = topBarActions,
                     scrollBehavior = scrollBehavior,
-                    containerColor = baseSurface,
-                    scrolledContainerColor = scrolledSurface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 )
             }
 
@@ -330,7 +325,9 @@ internal fun RepositoryMaterial(
 
     if (state.standalone) {
         ExpressiveScaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = baseSurface,
             snackbarHost = { SnackbarHost(state.snackbarController.materialHostState) },
             topBar = topBarContent,
@@ -338,7 +335,9 @@ internal fun RepositoryMaterial(
         )
     } else {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = baseSurface,
             snackbarHost = { SnackbarHost(state.snackbarController.materialHostState) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),

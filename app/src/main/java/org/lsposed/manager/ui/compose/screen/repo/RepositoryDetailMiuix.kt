@@ -70,6 +70,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.lsposed.manager.App
 import org.lsposed.manager.R
@@ -217,6 +218,7 @@ internal fun RepositoryDetailMiuix(
                                 releases = state.visibleReleases,
                                 releasesLoaded = currentModule.releasesLoaded,
                                 isLoading = state.isDetailLoading,
+                                baseUrl = currentModule.sourceUrl?.takeIf { it.isNotBlank() },
                                 contentPadding = innerPadding,
                                 nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                                 onLoadMore = actions.onLoadMoreReleases,
@@ -572,6 +574,10 @@ private fun ModuleReadmeTabMiuix(
                         linkColor = MiuixTheme.colorScheme.primary,
                         isPageVisible = isPageVisible,
                         modifier = Modifier.fillMaxWidth(),
+                        baseUrl = module.sourceUrl?.takeIf { it.isNotBlank() },
+                        codeBgColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                        quoteColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        dividerColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f),
                         onOpenUrl = onOpenUrl,
                         fallbackContent = { annotated ->
                             Column(
@@ -588,7 +594,7 @@ private fun ModuleReadmeTabMiuix(
                                 )
                                 Text(
                                     text = annotated,
-                                    style = MiuixTheme.textStyles.body2,
+                                    style = MiuixTheme.textStyles.body2.copy(lineHeight = 22.sp),
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
@@ -605,6 +611,7 @@ private fun ModuleReleasesTabMiuix(
     releases: List<Release>,
     releasesLoaded: Boolean,
     isLoading: Boolean,
+    baseUrl: String?,
     contentPadding: PaddingValues,
     nestedScrollConnection: NestedScrollConnection,
     onLoadMore: () -> Unit,
@@ -667,6 +674,7 @@ private fun ModuleReleasesTabMiuix(
                 ReleaseCardMiuix(
                     context = context,
                     release = release,
+                    baseUrl = baseUrl,
                     dateTimeFormatter = dateTimeFormatter,
                     noticeBg = semanticColors.noticeCardBg,
                     noticeContent = semanticColors.noticeCardContent,
@@ -705,12 +713,16 @@ private fun ModuleReleasesTabMiuix(
 private fun ReleaseCardMiuix(
     context: Context,
     release: Release,
+    baseUrl: String?,
     dateTimeFormatter: DateTimeFormatter,
     noticeBg: Color,
     noticeContent: Color,
     onOpenUrl: (String) -> Unit,
 ) {
     val primaryColor = MiuixTheme.colorScheme.primary
+    val codeBgColor = MiuixTheme.colorScheme.surfaceContainerHigh
+    val quoteColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val dividerColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
     val publishedText = remember(release.publishedAt) {
         val raw = release.publishedAt
         if (raw.isNullOrBlank()) {
@@ -721,10 +733,27 @@ private fun ReleaseCardMiuix(
             }.getOrDefault(raw)
         }
     }
-    val notesAnnotated = remember(release.descriptionHTML, release.description, primaryColor) {
+    val notesAnnotated = remember(
+        release.descriptionHTML,
+        release.description,
+        primaryColor,
+        codeBgColor,
+        quoteColor,
+        dividerColor,
+        baseUrl,
+        onOpenUrl,
+    ) {
         val html = release.descriptionHTML
         when {
-            !html.isNullOrBlank() -> buildStyledHtmlAnnotatedString(html, primaryColor, onOpenUrl)
+            !html.isNullOrBlank() -> renderGitHubHtmlToAnnotatedString(
+                html = html,
+                linkColor = primaryColor,
+                codeBgColor = codeBgColor,
+                quoteColor = quoteColor,
+                dividerColor = dividerColor,
+                baseUrl = baseUrl,
+                onOpenUrl = onOpenUrl,
+            )
             !release.description.isNullOrBlank() -> AnnotatedString(release.description.orEmpty().trim())
             else -> null
         }
@@ -770,7 +799,7 @@ private fun ReleaseCardMiuix(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = notesAnnotated,
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.body2.copy(lineHeight = 21.sp),
                     color = MiuixTheme.colorScheme.onSurfaceSecondary,
                 )
             }

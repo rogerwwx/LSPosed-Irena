@@ -20,7 +20,6 @@ package org.lsposed.manager.ui.compose.screen.repo
 import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -91,12 +89,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.lsposed.manager.App
 import org.lsposed.manager.R
 import org.lsposed.manager.repo.model.OnlineModule
 import org.lsposed.manager.repo.model.Release
 import org.lsposed.manager.repo.model.ReleaseAsset
+import org.lsposed.manager.ui.compose.components.CombinedScaffoldPaddingValues
 import org.lsposed.manager.ui.compose.components.ExpressiveEmptyState
 import org.lsposed.manager.ui.compose.components.ExpressiveLargeTopAppBar
 import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
@@ -106,6 +106,7 @@ import org.lsposed.manager.ui.compose.components.SegmentedColumn
 import org.lsposed.manager.ui.compose.components.SegmentedListItemRow
 import org.lsposed.manager.ui.compose.components.TonalCard
 import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
+import org.lsposed.manager.ui.compose.components.scrolledTopBarBackground
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 import java.time.Instant
 import java.time.ZoneId
@@ -121,11 +122,6 @@ internal fun RepositoryDetailMaterial(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val baseSurface = expressiveSurfaceColor()
     val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
-    val headerBg = lerp(
-        baseSurface,
-        scrolledSurface,
-        scrollBehavior.state.overlappedFraction.coerceIn(0f, 1f),
-    )
     val currentModule = state.module
 
     ExpressiveScaffold(
@@ -136,15 +132,19 @@ internal fun RepositoryDetailMaterial(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(headerBg),
+                    .scrolledTopBarBackground(
+                        scrollBehavior = scrollBehavior,
+                        containerColor = baseSurface,
+                        scrolledContainerColor = scrolledSurface,
+                    ),
             ) {
                 ExpressiveLargeTopAppBar(
                     title = state.title,
                     subtitle = state.subtitle,
                     onBack = actions.onBack,
                     scrollBehavior = scrollBehavior,
-                    containerColor = baseSurface,
-                    scrolledContainerColor = scrolledSurface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     actions = {
                         val repoPageUrl = currentModule?.url?.takeIf { it.isNotBlank() }
                             ?: "https://modules.lsposed.org/module/${state.packageName}"
@@ -228,6 +228,7 @@ internal fun RepositoryDetailMaterial(
                             releases = state.visibleReleases,
                             releasesLoaded = currentModule.releasesLoaded,
                             isLoading = state.isDetailLoading,
+                            baseUrl = currentModule.sourceUrl?.takeIf { it.isNotBlank() },
                             contentPadding = innerPadding,
                             nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                             onLoadMore = actions.onLoadMoreReleases,
@@ -299,9 +300,10 @@ private fun ModuleInfoTabMaterial(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(nestedScrollConnection),
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        contentPadding = CombinedScaffoldPaddingValues(
+            scaffoldPadding = contentPadding,
+            extraTop = 12.dp,
+            extraBottom = 24.dp,
         ),
     ) {
         item(key = "overview") {
@@ -540,10 +542,12 @@ private fun ModuleReadmeTabMaterial(
                     .nestedScroll(nestedScrollConnection)
                     .verticalScroll(scrollState)
                     .padding(
-                        top = contentPadding.calculateTopPadding() + 16.dp,
-                        bottom = contentPadding.calculateBottomPadding() + 24.dp,
-                        start = 16.dp,
-                        end = 16.dp,
+                        CombinedScaffoldPaddingValues(
+                            scaffoldPadding = contentPadding,
+                            extraTop = 16.dp,
+                            extraBottom = 24.dp,
+                            horizontal = 16.dp,
+                        ),
                     ),
             ) {
                 RepoReadmeWebView(
@@ -554,6 +558,10 @@ private fun ModuleReadmeTabMaterial(
                     linkColor = MaterialTheme.colorScheme.primary,
                     isPageVisible = isPageVisible,
                     modifier = Modifier.fillMaxWidth(),
+                    baseUrl = module.sourceUrl?.takeIf { it.isNotBlank() },
+                    codeBgColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    quoteColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    dividerColor = MaterialTheme.colorScheme.outlineVariant,
                     onOpenUrl = onOpenUrl,
                     fallbackContent = { annotated ->
                         Column(
@@ -574,7 +582,7 @@ private fun ModuleReadmeTabMaterial(
                             }
                             Text(
                                 text = annotated,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -590,6 +598,7 @@ private fun ModuleReleasesTabMaterial(
     releases: List<Release>,
     releasesLoaded: Boolean,
     isLoading: Boolean,
+    baseUrl: String?,
     contentPadding: PaddingValues,
     nestedScrollConnection: NestedScrollConnection,
     onLoadMore: () -> Unit,
@@ -627,16 +636,16 @@ private fun ModuleReleasesTabMaterial(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(nestedScrollConnection),
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
-            start = 16.dp,
-            end = 16.dp,
+        contentPadding = CombinedScaffoldPaddingValues(
+            scaffoldPadding = contentPadding,
+            extraTop = 12.dp,
+            extraBottom = 24.dp,
+            horizontal = 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         if (releases.isEmpty() && releasesLoaded) {
-            item(key = "empty") {
+            item(key = "empty", contentType = "empty") {
                 ExpressiveEmptyState(
                     icon = Icons.Rounded.Inventory2,
                     title = stringResource(R.string.module_release_no_more),
@@ -648,10 +657,12 @@ private fun ModuleReleasesTabMaterial(
                 key = { index, item ->
                     "${index}_${item.tagName ?: item.url ?: item.name ?: item.hashCode()}"
                 },
+                contentType = { _, _ -> "release_card" },
             ) { _, release ->
                 ReleaseCardMaterial(
                     context = context,
                     release = release,
+                    baseUrl = baseUrl,
                     dateTimeFormatter = dateTimeFormatter,
                     noticeBg = semanticColors.noticeCardBg,
                     noticeContent = semanticColors.noticeCardContent,
@@ -687,12 +698,16 @@ private fun ModuleReleasesTabMaterial(
 private fun ReleaseCardMaterial(
     context: Context,
     release: Release,
+    baseUrl: String?,
     dateTimeFormatter: DateTimeFormatter,
     noticeBg: Color,
     noticeContent: Color,
     onOpenUrl: (String) -> Unit,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
+    val codeBgColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val quoteColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
     val publishedText = remember(release.publishedAt) {
         val raw = release.publishedAt
         if (raw.isNullOrBlank()) {
@@ -703,10 +718,27 @@ private fun ReleaseCardMaterial(
             }.getOrDefault(raw)
         }
     }
-    val notesAnnotated = remember(release.descriptionHTML, release.description, primaryColor) {
+    val notesAnnotated = remember(
+        release.descriptionHTML,
+        release.description,
+        primaryColor,
+        codeBgColor,
+        quoteColor,
+        dividerColor,
+        baseUrl,
+        onOpenUrl,
+    ) {
         val html = release.descriptionHTML
         when {
-            !html.isNullOrBlank() -> buildStyledHtmlAnnotatedString(html, primaryColor, onOpenUrl)
+            !html.isNullOrBlank() -> renderGitHubHtmlToAnnotatedString(
+                html = html,
+                linkColor = primaryColor,
+                codeBgColor = codeBgColor,
+                quoteColor = quoteColor,
+                dividerColor = dividerColor,
+                baseUrl = baseUrl,
+                onOpenUrl = onOpenUrl,
+            )
             !release.description.isNullOrBlank() -> AnnotatedString(release.description.orEmpty().trim())
             else -> null
         }
@@ -754,7 +786,7 @@ private fun ReleaseCardMaterial(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = notesAnnotated,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

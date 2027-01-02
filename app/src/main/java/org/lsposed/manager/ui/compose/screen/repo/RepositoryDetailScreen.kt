@@ -20,12 +20,8 @@ package org.lsposed.manager.ui.compose.screen.repo
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
-import android.text.Spanned
-import android.text.style.StyleSpan
-import android.text.style.URLSpan
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -59,17 +55,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.launch
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.Request
@@ -217,48 +205,15 @@ internal fun buildStyledHtmlAnnotatedString(
     linkColor: androidx.compose.ui.graphics.Color,
     onOpenUrl: (String) -> Unit,
 ): AnnotatedString {
-    val spanned: Spanned = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_COMPACT)
-    val text = spanned.toString().trimEnd()
-    return buildAnnotatedString {
-        append(text)
-        val length = text.length
-        spanned.getSpans(0, length, StyleSpan::class.java).forEach { span ->
-            val start = spanned.getSpanStart(span).coerceIn(0, length)
-            val end = spanned.getSpanEnd(span).coerceIn(start, length)
-            if (start < end) {
-                when (span.style) {
-                    Typeface.BOLD -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
-                    Typeface.ITALIC -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
-                    Typeface.BOLD_ITALIC -> addStyle(
-                        SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic),
-                        start,
-                        end,
-                    )
-                }
-            }
-        }
-        spanned.getSpans(0, length, URLSpan::class.java).forEach { span ->
-            val start = spanned.getSpanStart(span).coerceIn(0, length)
-            val end = spanned.getSpanEnd(span).coerceIn(start, length)
-            val url = span.url
-            if (start < end && !url.isNullOrBlank()) {
-                addLink(
-                    url = LinkAnnotation.Url(
-                        url = url,
-                        styles = TextLinkStyles(
-                            style = SpanStyle(
-                                color = linkColor,
-                                textDecoration = TextDecoration.Underline,
-                            ),
-                        ),
-                        linkInteractionListener = { onOpenUrl(url) },
-                    ),
-                    start = start,
-                    end = end,
-                )
-            }
-        }
-    }
+    return renderGitHubHtmlToAnnotatedString(
+        html = html,
+        linkColor = linkColor,
+        codeBgColor = linkColor.copy(alpha = 0.08f),
+        quoteColor = linkColor.copy(alpha = 0.72f),
+        dividerColor = linkColor.copy(alpha = 0.28f),
+        baseUrl = null,
+        onOpenUrl = onOpenUrl,
+    )
 }
 
 private fun filterReleasesByChannel(
@@ -345,6 +300,10 @@ internal fun RepoReadmeWebView(
     linkColor: androidx.compose.ui.graphics.Color,
     isPageVisible: Boolean,
     modifier: Modifier = Modifier,
+    baseUrl: String? = null,
+    codeBgColor: androidx.compose.ui.graphics.Color = textColor.copy(alpha = 0.08f),
+    quoteColor: androidx.compose.ui.graphics.Color = textColor.copy(alpha = 0.68f),
+    dividerColor: androidx.compose.ui.graphics.Color = textColor.copy(alpha = 0.24f),
     onOpenUrl: (String) -> Unit,
     fallbackContent: @Composable (AnnotatedString) -> Unit,
 ) {
@@ -361,8 +320,24 @@ internal fun RepoReadmeWebView(
     var webViewKey by remember(moduleKey) { mutableIntStateOf(0) }
 
     if (fallbackMode) {
-        val fallbackAnnotated = remember(rawReadme, linkColor, onOpenUrl) {
-            buildStyledHtmlAnnotatedString(rawReadme, linkColor, onOpenUrl)
+        val fallbackAnnotated = remember(
+            rawReadme,
+            linkColor,
+            codeBgColor,
+            quoteColor,
+            dividerColor,
+            baseUrl,
+            onOpenUrl,
+        ) {
+            renderGitHubHtmlToAnnotatedString(
+                html = rawReadme,
+                linkColor = linkColor,
+                codeBgColor = codeBgColor,
+                quoteColor = quoteColor,
+                dividerColor = dividerColor,
+                baseUrl = baseUrl,
+                onOpenUrl = onOpenUrl,
+            )
         }
         fallbackContent(fallbackAnnotated)
         return

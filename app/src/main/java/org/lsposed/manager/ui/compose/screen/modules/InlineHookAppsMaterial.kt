@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,8 +85,11 @@ import org.lsposed.manager.ui.compose.components.ExpressiveScaffold
 import org.lsposed.manager.ui.compose.components.ExpressiveSearchBar
 import org.lsposed.manager.ui.compose.components.ExpressiveStatusBadge
 import org.lsposed.manager.ui.compose.components.TonalCard
+import org.lsposed.manager.ui.compose.components.TopOnlyPaddingValues
 import org.lsposed.manager.ui.compose.components.expressiveCardColor
+import org.lsposed.manager.ui.compose.components.expressiveSurfaceColor
 import org.lsposed.manager.ui.compose.components.rememberSegmentedShape
+import org.lsposed.manager.ui.compose.components.scrolledTopBarBackground
 import org.lsposed.manager.ui.compose.theme.LocalSemanticColors
 
 /**
@@ -103,16 +109,26 @@ internal fun InlineHookAppsMaterial(
     var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     val texts = state.texts
+    val baseSurface = expressiveSurfaceColor()
+    val scrolledSurface = MaterialTheme.colorScheme.surfaceContainerHigh
 
     ExpressiveScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = baseSurface,
         snackbarHost = { SnackbarHost(snackbarController.materialHostState) },
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scrolledTopBarBackground(scrollBehavior, baseSurface, scrolledSurface),
+            ) {
                 ExpressiveLargeTopAppBar(
                     title = stringResource(R.string.inline_hooks_title),
                     subtitle = stringResource(R.string.inline_hooks_selected_count, state.selected.size),
                     onBack = callbacks.onBack,
                     scrollBehavior = scrollBehavior,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     actions = {
                         IconButton(onClick = callbacks.onToggleSearch) {
                             Icon(
@@ -237,28 +253,27 @@ internal fun InlineHookAppsMaterial(
             }
         },
     ) { innerPadding ->
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         PullToRefreshBox(
             isRefreshing = state.loading,
             onRefresh = callbacks.onRefresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(TopOnlyPaddingValues(innerPadding)),
         ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    bottom = navBarBottom + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 // 顶部常驻风险警示卡
-                item(key = "notice") {
+                item(key = "notice", contentType = "notice") {
                     TonalCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -293,7 +308,7 @@ internal fun InlineHookAppsMaterial(
 
                 // IPC 读取失败错误卡（严格区别于空集合）
                 if (state.loadError) {
-                    item(key = "error") {
+                    item(key = "error", contentType = "error") {
                         TonalCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -341,7 +356,7 @@ internal fun InlineHookAppsMaterial(
                 }
 
                 if (state.loaded && state.visibleApps.isEmpty()) {
-                    item(key = "empty") {
+                    item(key = "empty", contentType = "empty") {
                         ExpressiveEmptyState(
                             icon = Icons.Filled.Android,
                             title = stringResource(R.string.list_empty),
@@ -351,6 +366,7 @@ internal fun InlineHookAppsMaterial(
                     itemsIndexed(
                         items = state.visibleApps,
                         key = { _, it -> it.info.packageName },
+                        contentType = { _, _ -> "inline_app" },
                     ) { index, entry ->
                         val pkg = entry.info.packageName
                         val checked = pkg in state.selected

@@ -344,4 +344,10 @@
     <string name="logs_level_all">All</string>
     <string name="logs_copy_hint">Long press an entry to copy raw log</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
+
+    <!-- Pull to refresh -->
+    <string name="pull_to_refresh_pull">Pull down to refresh</string>
+    <string name="pull_to_refresh_release">Release to refresh</string>
+    <string name="pull_to_refresh_refreshing">Refreshing…</string>
+    <string name="pull_to_refresh_complete">Refreshed successfully</string>
 </resources>

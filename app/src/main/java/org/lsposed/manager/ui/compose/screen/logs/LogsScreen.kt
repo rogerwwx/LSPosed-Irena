@@ -86,6 +86,7 @@ internal enum class LogLevelFilter(val code: String?) {
     }
 }
 
+@Immutable
 internal data class LogEntry(
     val id: Int,
     val isParsedHeader: Boolean,
@@ -98,6 +99,7 @@ internal data class LogEntry(
     val rawText: String,
 )
 
+@Immutable
 internal data class LoadedLogs(
     val entries: List<LogEntry>,
     val rawLines: List<String>,
